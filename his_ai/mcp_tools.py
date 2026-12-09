@@ -88,7 +88,8 @@ TOOL_SPECS: tuple[McpToolSpec, ...] = (
     McpToolSpec(
         name="get_doctors",
         title="List Branch Doctors",
-        description="List active doctors in the current branch, optionally filtered by department ID.",
+        description=("List active doctors in the current branch with their department. department_id is optional "
+                     "and must be a numeric HIS department ID; leave it out to list every doctor."),
         module="Patient Access & OPD",
         kind="read",
         risk="low",

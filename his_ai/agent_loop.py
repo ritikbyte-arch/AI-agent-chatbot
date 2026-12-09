@@ -12,6 +12,7 @@ import json
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 from uuid import uuid4
 
@@ -163,9 +164,13 @@ def build_messages(
     }
     # Keep the delimiter intact even if context text contains it.
     data = json.dumps(context, ensure_ascii=False).replace("</untrusted_context", "<\\/untrusted_context")
+    # The date goes with the question, not the cached system prompt: without it the model used 2025-04-05 as
+    # "today" for doctor slots and DOB (UI test 2026-12-09).
+    today = date.today()
     messages.append({
         "role": "user",
-        "content": f"{question}\n\n<untrusted_context>\n{data}\n</untrusted_context>",
+        "content": f"{question}\n\n(Today is {today.isoformat()}, {today:%A}.)\n"
+                   f"<untrusted_context>\n{data}\n</untrusted_context>",
     })
     return messages
 

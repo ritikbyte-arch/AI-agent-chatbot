@@ -1,6 +1,6 @@
 # HIS AI Agent — Gap Analysis and Code Review
 
-**Date** 8 December 2026 · **Scope** `HIS_AI_Agent/`, `HIS_AI_Docs/`, assistant files in `HIS_Frontend/src/screens/header/components/`, `HisWebApi` integration points · **Test run** first review: `pytest` → 88 passed. Latest (9 Dec 2026, after the work in §6 and the QA fixes in doc 26): 287 passed, `ruff` and `mypy` clean, golden set 100% on every metric.
+**Date** 8 December 2026 · **Scope** `HIS_AI_Agent/`, `HIS_AI_Docs/`, assistant files in `HIS_Frontend/src/screens/header/components/`, `HisWebApi` integration points · **Test run** first review: `pytest` → 88 passed. Latest (9 Dec 2026, after the work in §6 and the QA fixes in doc 26): 292 passed, `ruff` and `mypy` clean, golden set 100% on every metric.
 
 ## 1. Target vs. today (one-line verdict)
 

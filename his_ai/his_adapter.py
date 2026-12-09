@@ -185,6 +185,26 @@ def _words(text: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", text.casefold()))
 
 
+_MAX_SLOTS_SHOWN = 40
+_ISO_DAY = re.compile(r"(\d{4}-\d{2}-\d{2})")
+_DMY_DAY = re.compile(r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})")
+
+
+def _truthy(value: Any) -> bool:
+    return str(value).strip().casefold() in {"1", "true", "yes"}
+
+
+def _slot_day(slot: dict[str, Any]) -> str | None:
+    """The slot's date as YYYY-MM-DD from SlotStartDateTime or AppointmentDate; None when neither can be read."""
+    for raw in (slot.get("SlotStartDateTime"), slot.get("AppointmentDate")):
+        text = str(raw or "")
+        if m := _ISO_DAY.search(text):
+            return m.group(1)
+        if m := _DMY_DAY.search(text):
+            return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    return None
+
+
 @dataclass(frozen=True)
 class ResolvedScope:
     branch_id: int
@@ -398,7 +418,7 @@ class HisPlatformAdapter:
         active = next((r for r in scope.user_roles if r.get("roleId") == scope.role_id), {})
         role: dict[str, Any] = {"roleId": scope.role_id}
         if active.get("roleName"):
-            role["roleName"] = str(active["roleName"])
+            role["roleName"] = str(active["roleName"]).strip()
         return {
             "branchId": scope.branch_id,
             "activeRole": role,
@@ -479,16 +499,22 @@ class HisPlatformAdapter:
     async def get_doctors(self, scope: ResolvedScope, *, department_id: str | None = None) -> dict[str, Any]:
         if not scope.has_any_route(("opd-appointment", "opd-appointment-confirmation", "opd-billing", "ipd-admission", "doctor-master")):
             raise HisAuthError(403, "HIS_SCREEN_REQUIRED")
+        # HIS filters by a numeric department ID. A name ("general") matched nothing and the assistant reported
+        # "No doctors are available" (UI test 2026-12-09), so a name is dropped and every doctor is listed.
+        department = (department_id or "").strip()
+        dropped = bool(department) and not department.isdigit()
         async with self._client() as client:
             res = await self._get(
                 client,
                 "/Home/getDoctorMasterListByBranchId",
                 scope.token,
-                {"branchId": scope.branch_id, "departmentId": department_id},
+                {"branchId": scope.branch_id, "departmentId": None if dropped or not department else department},
             )
         raw_docs = res.get("data")
         docs: list[Any] = raw_docs if isinstance(raw_docs, list) else []
-        return {
+        note = {"note": f"department_id must be a numeric HIS ID, so \"{department[:40]}\" was ignored and all "
+                        "doctors are listed; each doctor's department is shown."} if dropped else {}
+        return note | {
             "count": len(docs),
             "doctors": [
                 {
@@ -513,16 +539,19 @@ class HisPlatformAdapter:
                 {"branchId": scope.branch_id, "doctorId": doctor_id, "appointmentDate": appointment_date},
             )
         raw = res.get("data")
-        slots = raw if isinstance(raw, list) else ([raw] if isinstance(raw, dict) else [])
-        available = [
-            {
-                "slotTime": s.get("slotTime") or s.get("timeSlot") or s.get("startTime"),
-                "isAvailable": s.get("isAvailable", s.get("status")),
-            }
-            for s in slots[:40]
-            if isinstance(s, dict)
-        ]
-        return {"doctorId": doctor_id, "date": appointment_date, "count": len(available), "slots": available}
+        rows = raw if isinstance(raw, list) else ([raw] if isinstance(raw, dict) else [])
+        # HIS sends PascalCase slot rows for several days (OPD Appointment screen, SlotListItem); reading camelCase
+        # names made every slot null (UI test 2026-12-09). PatientId / TokenNo of booked slots are never returned.
+        day = [s for s in rows if isinstance(s, dict) and _slot_day(s) in (appointment_date, None)]
+        free = [s for s in day if not _truthy(s.get("IsBooked")) and not _truthy(s.get("IsExpired"))]
+        return {
+            "doctorId": doctor_id,
+            "date": appointment_date,
+            "totalSlots": len(day),
+            "availableCount": len(free),
+            "available": [{"time": f"{s.get('SlotStartTime') or '?'} - {s.get('SlotEndTime') or '?'}",
+                           "slotTimingId": s.get("SlotTimingId")} for s in free[:_MAX_SLOTS_SHOWN]],
+        }
 
     async def get_ipd_beds_and_admissions(self, scope: ResolvedScope, *, type_id: int = 1, search_text: str | None = None) -> dict[str, Any]:
         if not scope.has_any_route(("ipd-admission", "ipd-billing", "bed-details", "bed-info", "bed-master")):

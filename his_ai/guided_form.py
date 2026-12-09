@@ -246,7 +246,7 @@ def detect_form_target(
     return FormTarget("", "", tuple((route, title) for _, route, title in matches[:_MAX_SCREEN_CHOICES]))
 
 
-def _normalize_date(raw: str) -> str | None:
+def normalize_date(raw: str) -> str | None:
     s = raw.strip()
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
         candidate = s
@@ -325,7 +325,7 @@ def validate_answer(fld: FormField, raw: str, rules: Sequence[str] = ()) -> tupl
         if not re.fullmatch(r"\d{6}", text):
             return None, "Pincode needs 6 digits.", []
     elif fld.field_type == "date" or re.search(r"\bdate\b|\bdob\b", label):
-        iso = _normalize_date(text)
+        iso = normalize_date(text)
         if iso is None:
             return None, f"Please enter {fld.label} as DD-MM-YYYY.", []
         return iso, "", []

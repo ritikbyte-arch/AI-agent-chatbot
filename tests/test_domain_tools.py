@@ -298,3 +298,35 @@ def test_dashboard_admissions_are_labelled_as_new_admissions_today():
     assert "currently admitted" in specs["get_dashboard_summary"].description
     assert "admit" in specs["get_ipd_beds_and_admissions"].keywords
     assert "admit" not in specs["get_dashboard_summary"].keywords
+
+
+def test_a_department_name_is_not_sent_to_his_as_a_department_id():
+    """UI test 2026-12-09: the model asked for department_id "general", HIS matched nothing, and the reply said
+    "No doctors are available" although the branch has 14."""
+    path = "/api/Home/getDoctorMasterListByBranchId"
+    registry, seen = _registry({path: {"result": True, "data": [{"doctorId": 2, "doctorName": "Dr. A"}]}})
+    named = _run(registry, "get_doctors", {"department_id": "general"}, _scope("opd-appointment"))["data"]
+    assert named["count"] == 1 and "departmentId" not in seen[-1][1]
+    assert "numeric" in named["note"]
+    _run(registry, "get_doctors", {"department_id": "7"}, _scope("opd-appointment"))
+    assert seen[-1][1]["departmentId"] == "7"
+    spec = {s.name: s for s in registry.permitted_tools(_scope("opd-appointment"))}["get_doctors"]
+    assert "numeric" in spec.description
+
+
+def test_doctor_slots_read_the_his_field_names_and_keep_only_the_asked_date():
+    """UI test 2026-12-09: HIS sends SlotStartTime / IsBooked (PascalCase), the adapter read slotTime, and every slot
+    was reported as null, so the assistant said Dr. Rajan Sahi had no free time."""
+    def slot(day: str, start: str, booked: int = 0, expired: int = 0) -> dict[str, Any]:
+        return {"SlotTimingId": f"{day}-{start}", "AppointmentDate": day, "SlotStartTime": start, "SlotEndTime": "x",
+                "SlotStartDateTime": f"{day}T{start}:00", "IsBooked": booked, "IsExpired": expired,
+                "PatientId": 77, "TokenNo": "T1"}
+    path = "/api/Patient/getDoctorAppointmentSlots"
+    registry, _ = _registry({path: {"result": True, "data": [
+        slot("2026-12-10", "09:00"), slot("2026-12-10", "09:15", booked=1), slot("2026-12-10", "09:30"),
+        slot("2026-12-11", "09:00")]}})
+    data = _run(registry, "get_doctor_slots", {"doctor_id": 2, "appointment_date": "2026-12-10"},
+                _scope("opd-appointment"))["data"]
+    assert data["totalSlots"] == 3 and data["availableCount"] == 2
+    assert [s["time"] for s in data["available"]] == ["09:00 - x", "09:30 - x"]
+    assert "PatientId" not in str(data) and "77" not in str(data)  # booked slots never expose the patient

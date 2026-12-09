@@ -8,6 +8,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Literal, NotRequired, TypedDict, cast
 
 import httpx
@@ -16,7 +17,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langsmith import tracing_context
 
-from . import training
+from . import guided_form, training
 from .agent_loop import (
     AGENT_MAX_MODEL_CALLS,
     FINAL_ANSWER,
@@ -201,6 +202,10 @@ def classify_intent(question: str) -> IntentKind:
     if re.match(r"^(?:open|go to|navigate to|where is|where can i find)\b", norm_q.strip(), re.IGNORECASE):
         return "navigation"
     return "knowledge"
+
+
+# An access question about a named screen ("Why can't I see the Payroll screen?"), not about an action or a file.
+_NAMES_A_SCREEN = re.compile(r"\b(?:screen|page|module|menu|tab)\b", re.IGNORECASE)
 
 
 def _format_access_check(data: dict[str, Any], language: Language) -> str:
@@ -473,6 +478,55 @@ def _gst_answer(rate: float, amount: float, result: dict[str, Any], hinglish: bo
     )
 
 
+_DOB_WORDS = re.compile(r"\b(?:dob|date\s+of\s+birth|birth\s*date|janam\s*(?:tithi|din|date)|janm\w*)\b", re.IGNORECASE)
+_AGE_WORDS = re.compile(r"\b(?:age|umar|umr|aayu)\b", re.IGNORECASE)
+_AGE_PART = re.compile(
+    r"\b(\d{1,3})\s*(years?|yrs?|y|saal|sal|varsh|months?|mahine|mahina|mths?|days?|din)\b", re.IGNORECASE)
+_AGE_ONLY = re.compile(r"\bage\s*(?:is|of|=|:)?\s*(\d{1,3})\b", re.IGNORECASE)
+_DATE_IN_TEXT = re.compile(r"\b(\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\b")
+
+
+def _age_dob_request(question: str) -> tuple[str, dict[str, Any]] | None:
+    """("age_from_dob" | "dob_from_age", params) when the question gives the numbers to convert, else None."""
+    if not _DOB_WORDS.search(question):
+        return None
+    when = _DATE_IN_TEXT.search(question)
+    if when and _AGE_WORDS.search(question):
+        iso = guided_form.normalize_date(when.group(1))
+        return ("age_from_dob", {"dob": iso}) if iso else None
+    if when:
+        return None
+    parts = {"years": 0, "months": 0, "days": 0}
+    for number, unit in _AGE_PART.findall(question):
+        u = unit.casefold()
+        key = "months" if u.startswith(("mon", "mah", "mth")) else "days" if u.startswith(("day", "din")) else "years"
+        parts[key] = int(number)
+    if not any(parts.values()):
+        m = _AGE_ONLY.search(question)
+        if not m:
+            return None
+        parts["years"] = int(m.group(1))
+    return "dob_from_age", {k: v for k, v in parts.items() if v}
+
+
+def _age_dob_answer(formula: str, params: dict[str, Any], result: dict[str, Any], hinglish: bool) -> str:
+    today = date.today().strftime("%d-%m-%Y")
+    if formula == "dob_from_age":
+        dob = date.fromisoformat(str(result["dob"])).strftime("%d-%m-%Y")
+        age = " ".join(f"{params[k]} {k if params[k] != 1 else k[:-1]}" for k in ("years", "months", "days")
+                       if params.get(k))
+        return (f"### Age {age} → DOB **{dob}**\nAaj ({today}) se calculate kiya. Patient Registration mein age "
+                "daalne par HIS yahi DOB khud bhar deta hai; asli janam tithi pata ho to woh daalein."
+                if hinglish else
+                f"### Age {age} → date of birth **{dob}**\nCalculated from today ({today}). Patient Registration "
+                "fills this DOB when you type the age; if the real date of birth is known, enter that instead.")
+    dob = date.fromisoformat(str(params["dob"])).strftime("%d-%m-%Y")
+    y, m, d = result["age_years"], result["age_months"], result["age_days"]
+    return (f"### DOB {dob} → age **{y} saal {m} mahine {d} din**\nAaj ({today}) ke hisaab se."
+            if hinglish else
+            f"### DOB {dob} → age **{y} years {m} months {d} days**\nAs of today ({today}).")
+
+
 async def _try_deterministic_tool_call(
     state: EnterpriseState,
     ctx: EnterpriseRuntime,
@@ -644,6 +698,27 @@ async def guard_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]
             return _response(_gst_answer(rate, amount, res["data"]["result"], language == "hinglish"),
                              outcome="grounded", provider="calculator",
                              tool_results=[{"tool": "calculate_his_values", "arguments": calc_args, "result": res}])
+
+    age_dob = _age_dob_request(state["question"])
+    if age_dob and "calculate_his_values" in {t.name for t in ctx.mcp.permitted_tools(scope)}:
+        # Dates are calculated in code: the model guessed "1979-01-01 (example)" from a wrong today (UI test 2026-12-09).
+        formula, params = age_dob
+        calc_args = {"formula_type": formula, "params": params}
+        res = await ctx.mcp.execute_read_or_calc("calculate_his_values", calc_args, scope)
+        if res.get("ok"):
+            return _response(_age_dob_answer(formula, params, res["data"]["result"], language == "hinglish"),
+                             outcome="grounded", provider="calculator",
+                             tool_results=[{"tool": "calculate_his_values", "arguments": calc_args, "result": res}])
+
+    if state["intent"] == "access_diagnostics" and "check_my_access" in {t.name for t in ctx.mcp.permitted_tools(scope)}:
+        # The role's menu answers this exactly; the model guessed the role instead of checking (UI test 2026-12-09).
+        access_args = {"feature_name": state["question"][:80]}
+        res = await ctx.mcp.execute_read_or_calc("check_my_access", access_args, scope)
+        data = res.get("data") or {}
+        if res.get("ok") and (data.get("status") == "available" or (
+                data.get("status") == "screen_unconfirmed" and _NAMES_A_SCREEN.search(state["question"]))):
+            return _response(_format_access_check(data, language), outcome="grounded", provider="access_check",
+                             tool_results=[{"tool": "check_my_access", "arguments": access_args, "result": res}])
 
     hub = state.get("training_hub")
     if hub:

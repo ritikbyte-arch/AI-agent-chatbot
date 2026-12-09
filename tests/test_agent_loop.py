@@ -419,3 +419,56 @@ def test_a_model_never_claims_a_save_that_did_not_happen():
         body = chat(client, "save it")
     assert "successfully saved" not in body["answer"]
     assert "Nothing has been saved" in body["answer"] and "Contact" in body["answer"]
+
+
+def test_age_and_date_of_birth_are_calculated_in_code_without_the_model():
+    """UI test 2026-12-09: "Patient age 45 years, what is the date of birth?" was guessed by the model as
+    "1979-01-01 (example)" with a wrong today's date."""
+    from datetime import date
+
+    from his_ai.knowledge.calculators import (
+        calculate_age_from_dob,
+        calculate_dob_from_age,
+    )
+
+    model = FakeChatModel([[("final_answer", {"answer": "1979-01-01 (example)"})]])
+    dob = date.fromisoformat(calculate_dob_from_age(years=45))
+    age = calculate_age_from_dob("1990-08-15")
+    with TestClient(app_with(model)) as client:
+        from_age = chat(client, "Patient age 45 years, what is the date of birth?")
+        months = chat(client, "DOB for age 2 years 3 months")
+        from_dob = chat(client, "DOB 15-08-1990 hai, age kitni hogi?", language="hinglish")
+        how_to = chat(client, "How is age calculated from DOB?")
+    assert from_age["provider"] == "calculator" and from_age["toolsUsed"] == ["calculate_his_values"]
+    assert dob.strftime("%d-%m-%Y") in from_age["answer"] and "example" not in from_age["answer"]
+    assert date.fromisoformat(calculate_dob_from_age(years=2, months=3)).strftime("%d-%m-%Y") in months["answer"]
+    assert from_dob["provider"] == "calculator" and f"{age['age_years']} saal" in from_dob["answer"]
+    assert how_to["provider"] != "calculator"  # a how-to question has no numbers to calculate
+
+
+def test_access_questions_naming_a_screen_are_answered_from_the_real_access_check():
+    """UI test 2026-12-09: "Why can't I see the Payroll screen?" took 65 s and the model guessed the user's role
+    ("Likely Pharmacy or Store staff") instead of checking it."""
+    model = FakeChatModel([[("final_answer", {"answer": "Your role: Likely Pharmacy or Store staff."})]])
+    with TestClient(app_with(model)) as client:
+        missing = chat(client, "Why can't I see the Payroll screen?", headers=ADMIN)
+        granted = chat(client, "Why can't I open Formula Master?", headers=ADMIN)
+        hinglish = chat(client, "Payroll page mujhe kyun nahi dikh raha?", headers=ADMIN, language="hinglish")
+    assert model.calls == []
+    assert missing["provider"] == "access_check" and missing["toolsUsed"] == ["check_my_access"]
+    assert "not in the" in missing["answer"] and "Likely" not in missing["answer"]
+    assert granted["provider"] == "access_check" and "Formula Master" in granted["answer"]
+    assert hinglish["provider"] == "access_check" and "menu mein nahi" in hinglish["answer"]
+
+
+def test_the_model_is_told_todays_date_with_every_question():
+    """UI test 2026-12-09: with no date in its prompt the model used 2025-04-05 as "today" for slots and DOB."""
+    from datetime import date
+
+    model = FakeChatModel([[("final_answer", {"answer": "ok"})]])
+    with TestClient(app_with(model)) as client:
+        chat(client, "Which doctors are available tomorrow?")
+    last = model.calls[0]["messages"][-1]["content"]
+    today = date.today()
+    head = last.split("<untrusted_context>")[0]
+    assert today.isoformat() in head and today.strftime("%A") in head

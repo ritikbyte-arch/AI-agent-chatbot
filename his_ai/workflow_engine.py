@@ -2111,7 +2111,7 @@ async def _run_appointment_workflow(
             sl_res = await mcp.execute_read_or_calc("get_doctor_slots", sl_args, scope)
             tools_used.append({"tool": "get_doctor_slots", "arguments": sl_args, "result": sl_res})
             if sl_res.get("ok"):
-                slots = (sl_res.get("data") or {}).get("slots") or []
+                slots = (sl_res.get("data") or {}).get("available") or []
 
     missing = [lbl for k, lbl in (("UHID", "Patient UHID / Search Old Patient"), ("Doctor", "Doctor Name"), ("Appointment Date", "Appointment Date (YYYY-MM-DD)")) if not collected.get(k)]
     missing.extend(["Time Slot", "Source Type", "Visit Type"])
@@ -2127,7 +2127,7 @@ async def _run_appointment_workflow(
             missing_fields=missing, stage="collecting_fields",
         )
     doc_preview = ", ".join(str(d.get("doctorName")) for d in doctors[:6] if d.get("doctorName"))
-    slot_preview = ", ".join(str(s.get("slotTime")) for s in slots[:8] if s.get("slotTime"))
+    slot_preview = ", ".join(str(s.get("time")) for s in slots[:8] if s.get("time"))
     pat_preview = ", ".join(f"{p.get('patientName', '')} ({p.get('uhid', '')})" for p in patients[:3])
     filled = "\n".join(f"- **{k}:** {v}" for k, v in collected.items())
     miss = "\n".join(f"- {m}" for m in missing)
