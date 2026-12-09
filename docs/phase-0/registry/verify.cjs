@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const dir = __dirname;
-const root = path.resolve(dir, "../../..");
+const root = path.resolve(dir, "../../../.."); // docs/phase-0/registry inside HIS_AI_Agent
 process.chdir(root);
 const data = name => JSON.parse(fs.readFileSync(path.join(dir, name + ".json"), "utf8").replace(/^\uFEFF/, ""));
 const backend = data("backend");
