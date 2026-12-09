@@ -1,0 +1,16 @@
+services:
+  agent:
+    build: .
+    # HisWebApi and the private model server are reached on 127.0.0.1 (Linux host networking).
+    network_mode: host
+    environment:
+      AI_NATIVE_HIS_PORT: ${AI_NATIVE_HIS_PORT:-5257}
+      AI_NATIVE_FRONTEND_PORT: ${AI_NATIVE_FRONTEND_PORT:-5173}
+      AI_MODEL_PORT: ${AI_MODEL_PORT:-18080}
+      AI_MODEL_ID: ${AI_MODEL_ID:-qwen3-4b-instruct}
+      AI_WORKSPACE_SECRET: ${AI_WORKSPACE_SECRET:?Set AI_WORKSPACE_SECRET in local configuration}
+    volumes:
+      - agent-state:/data
+
+volumes:
+  agent-state:

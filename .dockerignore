@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!his_ai
+!his_ai/*.py

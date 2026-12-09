@@ -1,0 +1,78 @@
+[
+  {
+    "id": "en-pincode",
+    "language": "en",
+    "question": "How does the Pincode field work?",
+    "menu": ["patient-registration", "opd-appointment"],
+    "context_route": "patient-registration",
+    "route": "patient-registration",
+    "sections": ["field-pincode"],
+    "facts": [["6-digit", "six-digit", "6 digits", "six digits"], ["enter"], ["optional", "not required"]]
+  },
+  {
+    "id": "hi-id-proof",
+    "language": "hinglish",
+    "question": "ID Proof Number field kab zaroori hai?",
+    "menu": ["patient-registration"],
+    "context_route": "patient-registration",
+    "route": "patient-registration",
+    "sections": ["field-id-proof"],
+    "facts": [["id proof type"], ["number"], ["zaroori", "mandatory", "required"]]
+  },
+  {
+    "id": "hi-id-proof-follow-up",
+    "language": "hinglish",
+    "question": "Isko simple shabdon mein samjhao?",
+    "menu": ["patient-registration"],
+    "context_route": "patient-registration",
+    "prior_case": "hi-id-proof",
+    "route": "patient-registration",
+    "sections": ["field-id-proof"],
+    "facts": [["id proof type"], ["number"], ["zaroori", "mandatory", "required"]]
+  },
+  {
+    "id": "hi-id-proof-revoked",
+    "language": "hinglish",
+    "question": "Isko simple shabdon mein samjhao?",
+    "menu": ["opd-appointment"],
+    "prior_case": "hi-id-proof"
+  },
+  {
+    "id": "en-opd-visit-and-amount",
+    "language": "en",
+    "question": "How do the Visit Type and Amount fields work in OPD Appointment?",
+    "menu": ["opd-appointment", "patient-registration"],
+    "route": "opd-appointment",
+    "sections": ["field-visit-type"],
+    "facts": [["visit type"], ["amount"], ["rate"], ["read-only", "read only", "cannot edit", "can’t edit", "can't edit"]]
+  },
+  {
+    "id": "en-stock-batch-expiry",
+    "language": "en",
+    "question": "When are the Batch No and Expiry Date fields required in Stock Receiving?",
+    "menu": ["stock-receiving", "patient-registration"],
+    "route": "stock-receiving",
+    "sections": ["field-batch-expiry"],
+    "facts": [["medical"], ["batch"], ["expirable"], ["expiry", "exp. date", "expiration"]]
+  },
+  {
+    "id": "en-unverified-field",
+    "language": "en",
+    "question": "What is the Ward Transfer Number field in Patient Registration?",
+    "menu": ["patient-registration"],
+    "context_route": "patient-registration"
+  },
+  {
+    "id": "en-ambiguous-corporate",
+    "language": "en",
+    "question": "What is the Corporate field?",
+    "menu": ["patient-registration", "opd-appointment"]
+  },
+  {
+    "id": "en-ungranted-corporate",
+    "language": "en",
+    "question": "What is the Corporate field in Patient Registration?",
+    "menu": ["opd-appointment"],
+    "context_route": "opd-appointment"
+  }
+]

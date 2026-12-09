@@ -1,0 +1,48 @@
+[
+  {
+    "id": "en-opd-corporate",
+    "language": "en",
+    "question": "Is the Corporate field required in OPD Billing, and when should I select it relative to adding services?",
+    "menu": ["opd-billing", "ipd-billing", "patient-registration"],
+    "route": "opd-billing",
+    "sections": ["field-coverage"],
+    "facts": [["corporate"], ["required", "mandatory", "must"], ["before"], ["service"]]
+  },
+  {
+    "id": "en-ipd-search",
+    "language": "en",
+    "question": "When does the Search Value field use a date picker or a text box in IPD Billing?",
+    "menu": ["opd-billing", "ipd-billing"],
+    "route": "ipd-billing",
+    "sections": ["field-search"],
+    "facts": [["admission date", "admission or discharge date"], ["discharge date"], ["text"], ["date picker", "date control", "date field", "select a date"]]
+  },
+  {
+    "id": "hi-ipd-room",
+    "language": "hinglish",
+    "question": "Room Type field kaise bharein in IPD Admission?",
+    "menu": ["ipd-billing", "ipd-admission"],
+    "route": "ipd-admission",
+    "sections": ["field-room"],
+    "facts": [["room type"], ["billing type"], ["bed"], ["zaroori", "must", "required", "mandatory"]]
+  },
+  {
+    "id": "en-opd-revoked",
+    "language": "en",
+    "question": "Can you explain that in simpler words?",
+    "menu": ["ipd-billing", "patient-registration"],
+    "prior_case": "en-opd-corporate"
+  },
+  {
+    "id": "hi-admission-not-granted",
+    "language": "hinglish",
+    "question": "Room Type field kaise bharein in IPD Admission?",
+    "menu": ["ipd-billing"]
+  },
+  {
+    "id": "en-no-live-billing",
+    "language": "en",
+    "question": "How much did OPD Billing collect today?",
+    "menu": ["opd-billing", "ipd-billing"]
+  }
+]

@@ -1,0 +1,46 @@
+{
+  "version": "appointment-theatre-english-candidate-1",
+  "classification": "platform-guidance",
+  "guides": [
+    {
+      "route": "opd-appointment-confirmation",
+      "language": "en",
+      "owner": "outpatient-operations",
+      "overview": "appointment-filter",
+      "source_file": "HIS_Frontend/src/screens/opdAppointmentConfirmation/components/OpdAppointmentConfirmationSearchPopup.tsx",
+      "source_line": 95,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "appointment-filter",
+          "title": "OPD Appointment Confirmation · Search dates",
+          "keywords": [
+            "appointment confirmation date type",
+            "registration date wise appointment date wise"
+          ],
+          "text": "In OPD Appointment Confirmation Filter, select Branch. Enter the From Date and To Date for the range you want. Choose Registration Date wise to search by registration date or Appointment Date wise to search by appointment date. You can narrow the results with Doctor, Token No or Source Type. Select Search to apply the filters."
+        }
+      ]
+    },
+    {
+      "route": "ot-booking-details",
+      "language": "en",
+      "owner": "theatre-operations",
+      "overview": "booking-filter",
+      "source_file": "HIS_Frontend/src/screens/otBookingDetails/components/OtBookingDetailsFilterPopup.tsx",
+      "source_line": 54,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "booking-filter",
+          "title": "OT Booking Details · Booking filters",
+          "keywords": [
+            "ot booking details filter branch dates",
+            "filter ot booking details search"
+          ],
+          "text": "Open Filter OT Booking Details. Select Branch, then set From Date and To Date for the list you want to review. Choose Search to apply the filters. The filter form requires a branch before it can submit."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "environment": "synthetic",
+  "version": "fixture-v1",
+  "guides": [
+    {
+      "id": "staff-chat-practice", "guide_version": "v1", "language": "en",
+      "feature_id": "staff-chat.messaging", "route_id": "staff-chat", "ui_version": "synthetic-v1",
+      "tenant": "synthetic-hospital-a", "roles": ["fixture-learner"], "owner": "fixture-chat-owner",
+      "classification": "internal", "source_uri": "fixture:staff-chat",
+      "sections": [
+        {"id": "directory", "title": "Staff directory", "keywords": ["staff directory", "find teammate", "people search"],
+         "text": "In this synthetic guide, open Practice Directory and search for a fixture teammate using the training alias."},
+        {"id": "history", "title": "Conversation history", "keywords": ["conversation history", "practice messages", "earlier chat"],
+         "text": "In the synthetic conversation exercise, select the practice conversation and open History to see fixture messages."}
+      ]
+    },
+    {
+      "id": "staff-chat-practice", "guide_version": "v1", "language": "hinglish",
+      "feature_id": "staff-chat.messaging", "route_id": "staff-chat", "ui_version": "synthetic-v1",
+      "tenant": "synthetic-hospital-a", "roles": ["fixture-learner"], "owner": "fixture-chat-owner",
+      "classification": "internal", "source_uri": "fixture:staff-chat-hi",
+      "sections": [
+        {"id": "directory", "title": "Staff directory", "keywords": ["staff directory", "teammate dhunde", "alias search"],
+         "text": "Synthetic exercise mein Practice Directory kholen aur training alias se fixture teammate dhundein."},
+        {"id": "history", "title": "Conversation history", "keywords": ["conversation history", "purane chat", "purane messages"],
+         "text": "Synthetic practice conversation chunen aur purane fixture messages dekhne ke liye History kholen."}
+      ]
+    },
+    {
+      "id": "supervisor-chat-practice", "guide_version": "v1", "language": "en",
+      "feature_id": "staff-chat.messaging", "route_id": "staff-chat", "ui_version": "synthetic-v1",
+      "tenant": "synthetic-hospital-a", "roles": ["fixture-supervisor"], "owner": "fixture-chat-owner",
+      "classification": "restricted", "source_uri": "fixture:supervisor-chat",
+      "sections": [
+        {"id": "queue", "title": "Supervisor queue", "keywords": ["supervisor queue", "review practice queue"],
+         "text": "The synthetic supervisor exercise uses a fixture queue labeled SUPERVISOR-CANARY."}
+      ]
+    },
+    {
+      "id": "staff-chat-practice", "guide_version": "v1", "language": "en",
+      "feature_id": "staff-chat.messaging", "route_id": "staff-chat", "ui_version": "synthetic-v1",
+      "tenant": "synthetic-hospital-b", "roles": ["fixture-learner"], "owner": "fixture-chat-owner",
+      "classification": "restricted", "source_uri": "fixture:staff-chat-b",
+      "sections": [
+        {"id": "directory", "title": "Staff directory", "keywords": ["staff directory", "find teammate"],
+         "text": "This synthetic tenant uses a fixture directory labeled TENANT-B-CANARY."}
+      ]
+    },
+    {
+      "id": "receiving-practice", "guide_version": "v1", "language": "en",
+      "feature_id": "pharmacy.stock-receiving", "route_id": "stock-receiving", "ui_version": "synthetic-v1",
+      "tenant": "synthetic-hospital-a", "roles": ["fixture-learner"], "owner": "fixture-stock-owner",
+      "classification": "internal", "source_uri": "fixture:receiving",
+      "sections": [
+        {"id": "invoice", "title": "Invoice number", "keywords": ["invoice number", "receiving date", "vendor invoice"],
+         "text": "For this synthetic receiving exercise, enter the invoice number and date from the training card."}
+      ]
+    },
+    {
+      "id": "receiving-practice", "guide_version": "v1", "language": "hinglish",
+      "feature_id": "pharmacy.stock-receiving", "route_id": "stock-receiving", "ui_version": "synthetic-v1",
+      "tenant": "synthetic-hospital-a", "roles": ["fixture-learner"], "owner": "fixture-stock-owner",
+      "classification": "internal", "source_uri": "fixture:receiving-hi",
+      "sections": [
+        {"id": "invoice", "title": "Invoice number", "keywords": ["invoice number", "invoice date", "vendor invoice"],
+         "text": "Synthetic receiving exercise mein invoice number aur date training card se bharein."}
+      ]
+    },
+    {
+      "id": "registration-practice", "guide_version": "v1", "language": "en",
+      "feature_id": "patient.registration", "route_id": "patient-registration", "ui_version": "synthetic-v1",
+      "tenant": "synthetic-hospital-a", "roles": ["fixture-learner"], "owner": "fixture-registration-owner",
+      "classification": "internal", "source_uri": "fixture:registration",
+      "sections": [
+        {"id": "lookup", "title": "Fixture identifier", "keywords": ["fixture identifier", "training lookup", "search synthetic alias"],
+         "text": "In the synthetic registration exercise, use the fixture identifier printed on the training card."}
+      ]
+    },
+    {
+      "id": "registration-practice", "guide_version": "v1", "language": "hinglish",
+      "feature_id": "patient.registration", "route_id": "patient-registration", "ui_version": "synthetic-v1",
+      "tenant": "synthetic-hospital-a", "roles": ["fixture-learner"], "owner": "fixture-registration-owner",
+      "classification": "internal", "source_uri": "fixture:registration-hi",
+      "sections": [
+        {"id": "lookup", "title": "Fixture identifier", "keywords": ["fixture identifier", "training lookup", "alias dhunde"],
+         "text": "Synthetic registration exercise mein training card ka fixture identifier istemal karein."}
+      ]
+    }
+  ]
+}

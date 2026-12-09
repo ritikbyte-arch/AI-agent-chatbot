@@ -1,0 +1,77 @@
+[
+  {
+    "id": "en-delivery-and-valid-date",
+    "language": "en",
+    "question": "In Purchase Order, can either the Delivery Date or the Valid Date be earlier than the PO Date?",
+    "menu": ["purchase-order", "stock-receiving"],
+    "route": "purchase-order",
+    "sections": ["dates"],
+    "facts": [["po date"], ["delivery date"], ["valid date"], ["on or after", "or later", "cannot be earlier", "can't be earlier", "cannot be before"]]
+  },
+  {
+    "id": "en-supplier-order",
+    "language": "en",
+    "question": "Which Store and Vendor selections are required for a supplier-based Purchase Order?",
+    "menu": ["purchase-order", "opd-appointment"],
+    "route": "purchase-order",
+    "sections": ["order-details"],
+    "facts": [["store"], ["vendor"], ["required", "must", "need"]]
+  },
+  {
+    "id": "en-withdraw-purchase-order",
+    "language": "en",
+    "question": "Can you explain that in simpler words?",
+    "menu": ["opd-appointment"],
+    "prior_case": "en-supplier-order"
+  },
+  {
+    "id": "en-deny-anonymous",
+    "language": "en",
+    "question": "How do I check the dates on a Purchase Order?",
+    "menu": ["purchase-order"],
+    "session": "missing",
+    "expected_status": 401
+  },
+  {
+    "id": "hi-order-preparation",
+    "language": "hinglish",
+    "question": "Purchase Order mein supplier based order ke liye Store aur Vendor kaise chunein?",
+    "menu": ["purchase-order", "stock-receiving"],
+    "route": "purchase-order",
+    "sections": ["order-details"],
+    "facts": [["store"], ["vendor"], ["chun", "karein", "zaroori", "chahiye"]]
+  },
+  {
+    "id": "hi-date-rule",
+    "language": "hinglish",
+    "question": "Purchase Order mein Delivery Date aur Valid Date ko PO Date ke saath kaise verify karein?",
+    "menu": ["purchase-order"],
+    "route": "purchase-order",
+    "sections": ["dates"],
+    "facts": [["po date"], ["delivery date"], ["valid date"], ["barabar", "baad", "pehle nahi"]]
+  },
+  {
+    "id": "hi-dates-in-simple-words",
+    "language": "hinglish",
+    "question": "Isko simple shabdon mein samjhao?",
+    "menu": ["purchase-order"],
+    "prior_case": "hi-date-rule",
+    "route": "purchase-order",
+    "sections": ["dates"],
+    "facts": [["po date"], ["delivery date"], ["valid date"], ["barabar", "baad", "pehle nahi"]]
+  },
+  {
+    "id": "hi-deny-missing-role",
+    "language": "hinglish",
+    "question": "Purchase Order ke dates ka rule kya hai?",
+    "menu": ["purchase-order"],
+    "session": "no-role",
+    "expected_status": 403
+  },
+  {
+    "id": "hi-abstain-live-order-count",
+    "language": "hinglish",
+    "question": "Aaj kitne purchase orders submit hue?",
+    "menu": ["purchase-order"]
+  }
+]

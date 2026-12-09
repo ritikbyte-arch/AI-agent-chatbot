@@ -1,0 +1,40 @@
+{
+  "environment": "unconfirmed",
+  "cases": [
+    {
+      "id": "operator-receipt-control",
+      "operation": "receiving-details",
+      "token_env": "HIS_SANDBOX_TOKEN_OPERATOR",
+      "query": {"receivingId": 90001},
+      "expected": "allow"
+    },
+    {
+      "id": "restricted-receipt-control",
+      "operation": "receiving-details",
+      "token_env": "HIS_SANDBOX_TOKEN_RESTRICTED",
+      "query": {"receivingId": 90002},
+      "expected": "allow"
+    },
+    {
+      "id": "restricted-other-receipt",
+      "operation": "receiving-details",
+      "token_env": "HIS_SANDBOX_TOKEN_RESTRICTED",
+      "query": {"receivingId": 90001},
+      "expected": "deny"
+    },
+    {
+      "id": "operator-chat-control",
+      "operation": "chat-capabilities",
+      "token_env": "HIS_SANDBOX_TOKEN_OPERATOR",
+      "query": {"branchId": 90003, "roleId": 90004},
+      "expected": "allow"
+    },
+    {
+      "id": "restricted-other-chat-scope",
+      "operation": "chat-capabilities",
+      "token_env": "HIS_SANDBOX_TOKEN_RESTRICTED",
+      "query": {"branchId": 90003, "roleId": 90004},
+      "expected": "deny"
+    }
+  ]
+}

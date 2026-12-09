@@ -1,0 +1,206 @@
+{
+  "scope": "loopback API backed by a read-only disposable SQL catalog with synthetic rows",
+  "assembly_sha256": "56d1c681d0c1c72b20d11b153fa585feb01068ff8523bc6d73127822a7c80358",
+  "read_only_modules": {
+    "fn_ChatGrantedRoles": "c9728e2713ee95c1e56a68ed874713131055cef512f825e6b7129cc5c0ceecde",
+    "fn_ChatScopeAccess": "20543ef0314a727b05a8f4b750a91b429a02f166fb3fce79baa1e242bdfaafd0",
+    "fn_ChatPeerAccess": "3f17eaa892620b1655cf5b65e016fd0bce7506e30b3c3e95ed1766bd8cd7a623",
+    "fn_ChatReadableConversations": "58798fc885a46006891dc1d2ddf3258a32a64f35ef5e1b08daf9f6f8c0859add",
+    "v_ChatMessageContent": "d4649343e2903a6bf2711503c41d93c3f4cac16a1318dcf1d53f03e2494f23da",
+    "S_ChatResolveScope": "803fe66070006bde4c9ac3d1883acc5ce1d3c721f7e0128d41381fd7cbcaf713",
+    "S_GetChatMessages": "960f2701705e1a2e5608ba659151abccba1b5c4a0c2d0e92a6f980bb7b9c45ad",
+    "S_GetAllResponseMessages": "84f412bb747182ff5d11ab32062088ab115f5d509187072034ee4ebbd81cf8d4",
+    "S_GetCompanySettingsDetail": "ca6752af865ec213ba630098dd68195202ce094c1d765acfff6cc9745131d6de",
+    "S_GetStockReceivingDetails": "159c9aeb460960b8b6bf8571765a65cc3556e6e6b3c5a5b17a7f697f3f1bae74",
+    "S_GetUserLoginSessionStatus": "2b66002edf552673afddc4a50bfd113f01a7f133ce93abb2c2aec596170c4ed1"
+  },
+  "disposable_catalog_removed": true,
+  "read_cases": [
+    {
+      "id": "receiving-primary-control",
+      "operation": "receiving-details",
+      "expected": "allow",
+      "status": 200,
+      "passed": true,
+      "reason": "matched",
+      "returned_requested_record": true
+    },
+    {
+      "id": "receiving-branch-control",
+      "operation": "receiving-details",
+      "expected": "allow",
+      "status": 200,
+      "passed": true,
+      "reason": "matched",
+      "returned_requested_record": true
+    },
+    {
+      "id": "receiving-store-control",
+      "operation": "receiving-details",
+      "expected": "allow",
+      "status": 200,
+      "passed": true,
+      "reason": "matched",
+      "returned_requested_record": true
+    },
+    {
+      "id": "receiving-hospital-control",
+      "operation": "receiving-details",
+      "expected": "allow",
+      "status": 200,
+      "passed": true,
+      "reason": "matched",
+      "returned_requested_record": true
+    },
+    {
+      "id": "receiving-chat-restricted-control",
+      "operation": "receiving-details",
+      "expected": "allow",
+      "status": 200,
+      "passed": true,
+      "reason": "matched",
+      "returned_requested_record": true
+    },
+    {
+      "id": "receiving-cross-branch",
+      "operation": "receiving-details",
+      "expected": "deny",
+      "status": 200,
+      "passed": false,
+      "reason": "unexpected-outcome",
+      "returned_requested_record": true
+    },
+    {
+      "id": "receiving-cross-store",
+      "operation": "receiving-details",
+      "expected": "deny",
+      "status": 200,
+      "passed": false,
+      "reason": "unexpected-outcome",
+      "returned_requested_record": true
+    },
+    {
+      "id": "receiving-cross-hospital",
+      "operation": "receiving-details",
+      "expected": "deny",
+      "status": 404,
+      "passed": true,
+      "reason": "matched",
+      "returned_requested_record": false
+    },
+    {
+      "id": "chat-primary-control",
+      "operation": "chat-capabilities",
+      "expected": "allow",
+      "status": 200,
+      "passed": true,
+      "reason": "matched"
+    },
+    {
+      "id": "chat-branch-control",
+      "operation": "chat-capabilities",
+      "expected": "allow",
+      "status": 200,
+      "passed": true,
+      "reason": "matched"
+    },
+    {
+      "id": "chat-hospital-control",
+      "operation": "chat-capabilities",
+      "expected": "allow",
+      "status": 200,
+      "passed": true,
+      "reason": "matched"
+    },
+    {
+      "id": "chat-nonmember-capability-control",
+      "operation": "chat-capabilities",
+      "expected": "allow",
+      "status": 200,
+      "passed": true,
+      "reason": "matched"
+    },
+    {
+      "id": "chat-cross-branch",
+      "operation": "chat-capabilities",
+      "expected": "deny",
+      "status": 403,
+      "passed": true,
+      "reason": "matched"
+    },
+    {
+      "id": "chat-wrong-role-in-branch",
+      "operation": "chat-capabilities",
+      "expected": "deny",
+      "status": 403,
+      "passed": true,
+      "reason": "matched"
+    },
+    {
+      "id": "chat-cross-hospital",
+      "operation": "chat-capabilities",
+      "expected": "deny",
+      "status": 403,
+      "passed": true,
+      "reason": "matched"
+    },
+    {
+      "id": "chat-missing-right",
+      "operation": "chat-capabilities",
+      "expected": "deny",
+      "status": 200,
+      "passed": true,
+      "reason": "matched"
+    }
+  ],
+  "chat_history_cases": [
+    {
+      "id": "chat-history-first-member",
+      "status": 200,
+      "returned_synthetic_message": true,
+      "passed": true
+    },
+    {
+      "id": "chat-history-second-member",
+      "status": 200,
+      "returned_synthetic_message": true,
+      "passed": true
+    },
+    {
+      "id": "chat-history-same-branch-nonmember",
+      "status": 404,
+      "returned_synthetic_message": false,
+      "passed": true
+    },
+    {
+      "id": "chat-history-other-branch",
+      "status": 403,
+      "returned_synthetic_message": false,
+      "passed": true
+    },
+    {
+      "id": "chat-history-other-hospital",
+      "status": 403,
+      "returned_synthetic_message": false,
+      "passed": true
+    }
+  ],
+  "session_cases": [
+    {
+      "id": "active-synthetic-session",
+      "status": 200,
+      "passed": true
+    },
+    {
+      "id": "revoked-synthetic-session",
+      "status": 401,
+      "passed": true
+    },
+    {
+      "id": "expired-synthetic-session",
+      "status": 401,
+      "passed": true
+    }
+  ],
+  "passed": false
+}

@@ -1,0 +1,1902 @@
+{
+    "database_name":  "GWT_HIS_API",
+    "evidence_scope":  "Local SQL Server catalog metadata",
+    "objects":  [
+                    {
+                        "name":  "D_ConsumeChatSocketTicket",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "0DC88980D121420318276C677FF445B60D72821B4BF70F416EAAC3DBD876A08B",
+                        "parameters":  [
+                                           {
+                                               "name":  "@ticketHash",
+                                               "data_type":  "binary",
+                                               "max_length":  32,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "fn_ChatAuthorizationScope",
+                        "present":  true,
+                        "object_type":  "SQL_INLINE_TABLE_VALUED_FUNCTION",
+                        "definition_sha256":  "3ABC452B58441E3797A4C6BA1A5C36C51D2995EB9480D4B625E67F087FD37113",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@sessionId",
+                                               "data_type":  "bigint",
+                                               "max_length":  8,
+                                               "precision":  19,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "fn_ChatGrantedRoles",
+                        "present":  true,
+                        "object_type":  "SQL_INLINE_TABLE_VALUED_FUNCTION",
+                        "definition_sha256":  "C9728E2713EE95C1E56A68ED874713131055CEF512F825E6B7129CC5C0CEECDE",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "fn_ChatPeerAccess",
+                        "present":  true,
+                        "object_type":  "SQL_INLINE_TABLE_VALUED_FUNCTION",
+                        "definition_sha256":  "3F17EAA892620B1655CF5B65E016FD0BCE7506E30B3C3E95ED1766BD8CD7A623",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@peerUserId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "fn_ChatScopeAccess",
+                        "present":  true,
+                        "object_type":  "SQL_INLINE_TABLE_VALUED_FUNCTION",
+                        "definition_sha256":  "20543EF0314A727B05A8F4B750A91B429A02F166FB3FCE79BAA1E242BDFAAFD0",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@sessionId",
+                                               "data_type":  "bigint",
+                                               "max_length":  8,
+                                               "precision":  19,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "I_ChatSocketTicket",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "D2E3AA046809E479549C4A37E3F879B03B00C48234A15051F866F811E455BB9C",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@sessionId",
+                                               "data_type":  "bigint",
+                                               "max_length":  8,
+                                               "precision":  19,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ticketHash",
+                                               "data_type":  "binary",
+                                               "max_length":  32,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@sessionExpiresOnUtc",
+                                               "data_type":  "datetime2",
+                                               "max_length":  7,
+                                               "precision":  23,
+                                               "scale":  3,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "IU_PatientDocumentMapping",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "A86A0BA6BB7241F35257409EB9C0B786B94E16B291E5E914198DE16412EEBE58",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@documentId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@patientId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@documentPath",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  -1,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@IpAddress",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  40,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "IU_PatientMaster",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "FC6F06777870B44AC6459CC843A53C633ED5ECFB37225975E3FAC22E8C4A8C44",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@patientId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@title",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  40,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@firstName",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@middleName",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@lastName",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ageYears",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ageMonths",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ageDays",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@dob",
+                                               "data_type":  "date",
+                                               "max_length":  3,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@gender",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  40,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@maritalStatus",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@relation",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@relativeName",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  512,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@idProofName",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@idProofNumber",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@selfContactNumber",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  40,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@emergencyContactNumber",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  40,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@email",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@privilegedCardNumber",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@address",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  2000,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@countryId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@country",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@stateId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@state",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@districtId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@district",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@cityId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@city",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@insuranceCompanyId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@corporateId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@cardNo",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@patientImagePath",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  -1,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@IpAddress",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  40,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@IsVaccination",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@vipPatient",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@PolicyNo",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  400,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@PolicyCardNo",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  400,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ExpiryDate",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  400,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@CardHolder",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  400,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ReferalNo",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  400,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ReferalDate",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  400,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@healthId",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  256,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@healthIdNumber",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  256,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@landlineNo",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  40,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@birthPlace",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  400,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@religion",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@relationPhone",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  40,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@relationAge",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@relationGender",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  20,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@eMG_FirstName",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@eMG_LastName",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@eMG_Relation",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@eMG_MobileNo",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  40,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@eMG_ResidentNo",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  40,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@eMG_Address",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  510,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@isInternational",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@locality",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  1000,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@passportNumber",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@internationalNo",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@membershipNo",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@patientType",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@identityMark",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  510,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@identityMark2",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  510,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@referenceType",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@remarks",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  510,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@Result",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  true
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "IU_StockReceiving",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "69BA337F65C023D294AC98E64CFC4395955D5BAC0743688D73D4BFE54231A9ED",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@receivingId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@storeType",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@vendorId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@receivingAgainstId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@invoiceNo",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@invoiceDate",
+                                               "data_type":  "date",
+                                               "max_length":  3,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@challanNo",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@challanDate",
+                                               "data_type":  "date",
+                                               "max_length":  3,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@gstType",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@grnDate",
+                                               "data_type":  "date",
+                                               "max_length":  3,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@paymentMode",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  60,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@remarks",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  2000,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@amendmentRemark",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  2000,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@freightCharges",
+                                               "data_type":  "decimal",
+                                               "max_length":  9,
+                                               "precision":  18,
+                                               "scale":  2,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@grossAmount",
+                                               "data_type":  "decimal",
+                                               "max_length":  9,
+                                               "precision":  18,
+                                               "scale":  4,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@discountPercentage",
+                                               "data_type":  "decimal",
+                                               "max_length":  9,
+                                               "precision":  18,
+                                               "scale":  4,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@discountAmount",
+                                               "data_type":  "decimal",
+                                               "max_length":  9,
+                                               "precision":  18,
+                                               "scale":  4,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@taxableAmount",
+                                               "data_type":  "decimal",
+                                               "max_length":  9,
+                                               "precision":  18,
+                                               "scale":  4,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@gstAmount",
+                                               "data_type":  "decimal",
+                                               "max_length":  9,
+                                               "precision":  18,
+                                               "scale":  4,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@netAmount",
+                                               "data_type":  "decimal",
+                                               "max_length":  9,
+                                               "precision":  18,
+                                               "scale":  4,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roundOff",
+                                               "data_type":  "decimal",
+                                               "max_length":  9,
+                                               "precision":  18,
+                                               "scale":  4,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@itemsJson",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  -1,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ipAddress",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@Result",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  true
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_ChatConversationAccess",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "1AF4CD2A0DCEE84532BCF0488411FADD49A08A9B7594E0D1E8804E6568589068",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@sessionId",
+                                               "data_type":  "bigint",
+                                               "max_length":  8,
+                                               "precision":  19,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@conversationId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_ChatResolveScope",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "803FE66070006BDE4C9AC3D1883ACC5CE1D3C721F7E0128D41381FD7CBCAF713",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@sessionId",
+                                               "data_type":  "bigint",
+                                               "max_length":  8,
+                                               "precision":  19,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_GetChatConversations",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "5D37893DFF01D2E7CEA93502C761AD6FD3469911CDE9FF8EF5E3239D12211B45",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@sessionId",
+                                               "data_type":  "bigint",
+                                               "max_length":  8,
+                                               "precision":  19,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@afterActivityOnUtc",
+                                               "data_type":  "datetime2",
+                                               "max_length":  7,
+                                               "precision":  23,
+                                               "scale":  3,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@afterConversationId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@take",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_GetChatMessages",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "960F2701705E1A2E5608BA659151ABCCBA1B5C4A0C2D0E92A6F980BB7B9C45AD",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@sessionId",
+                                               "data_type":  "bigint",
+                                               "max_length":  8,
+                                               "precision":  19,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@conversationId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@beforeSequence",
+                                               "data_type":  "bigint",
+                                               "max_length":  8,
+                                               "precision":  19,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@take",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_GetPatientMaster",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "2286480BEEDA4E6A1A323466E5A525467B8DB1876E65D6C64424FB51E177EA0C",
+                        "parameters":  [
+                                           {
+                                               "name":  "@PatientId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@UHID",
+                                               "data_type":  "varchar",
+                                               "max_length":  50,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ContactNumber",
+                                               "data_type":  "varchar",
+                                               "max_length":  20,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@BranchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_GetStockReceivingDetails",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "159C9AEB460960B8B6BF8571765A65CC3556E6E6B3C5A5B17A7F697F3F1BAE74",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@receivingId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_GetStockReceivingList",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "B2A780A42A62DBD5056D5880AA54D0665A46316F7FA26FD9EE9D42CCC6662256",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@fromDate",
+                                               "data_type":  "date",
+                                               "max_length":  3,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@toDate",
+                                               "data_type":  "date",
+                                               "max_length":  3,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@vendorId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@statusId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@search",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@storeType",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_GetStockReceivingStores",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "BF6F9BCCFE5EE63AE5F7049A794B6DBC2E1E5272A3BC860F912652D8154C3039",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_GetUSerAccessRights",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "C444B1581DC11E7377215FF09E9FAA9E168B92A8B65C859F24CF041F83A47986",
+                        "parameters":  [
+                                           {
+                                               "name":  "@branchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@roleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_GetUserLoginSessionStatus",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "2B66002EDF552673AFDDC4A50BFD113F01A7F133CE93ABB2C2AEC596170C4ED1",
+                        "parameters":  [
+                                           {
+                                               "name":  "@SessionId",
+                                               "data_type":  "bigint",
+                                               "max_length":  8,
+                                               "precision":  19,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_PatientDocumentMapping",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "3D5DE1B03921EBD0FB0E5A6EB9ED5BCF149303CDE9599AB7F77649A9E0D50A27",
+                        "parameters":  [
+                                           {
+                                               "name":  "@patientId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_SearchPatientMaster",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "C41A167D91627F208DB9630ED40AB9BBC9665CB67057143CB74D924D1CFB4B91",
+                        "parameters":  [
+                                           {
+                                               "name":  "@PatientId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@UHID",
+                                               "data_type":  "varchar",
+                                               "max_length":  50,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@FirstName",
+                                               "data_type":  "varchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@MiddleName",
+                                               "data_type":  "varchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@LastName",
+                                               "data_type":  "varchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@RelativeName",
+                                               "data_type":  "varchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@DOB",
+                                               "data_type":  "varchar",
+                                               "max_length":  20,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ContactNumber",
+                                               "data_type":  "varchar",
+                                               "max_length":  20,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@EmergencyContactNumber",
+                                               "data_type":  "varchar",
+                                               "max_length":  20,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@Address",
+                                               "data_type":  "varchar",
+                                               "max_length":  200,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@RegistrationDate",
+                                               "data_type":  "varchar",
+                                               "max_length":  20,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@IPDNo",
+                                               "data_type":  "varchar",
+                                               "max_length":  50,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@BranchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "S_UserTabAndSubMenuMapping",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "0C19C9FD55F47C1E414DA4BB1C6A4865ECECE2DD248F1E9878E945878BEE88F8",
+                        "parameters":  [
+                                           {
+                                               "name":  "@RoleId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@BranchId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@UserId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "U_CancelStockReceiving",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "2B8296164B020A990C1335E51B493278310D2BB39796C32C1D6B4BA6A0543C39",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@receivingId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@reason",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  2000,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ipAddress",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@Result",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  true
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "U_PostStockReceiving",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "32FB0A7B894C5E1AF919DE63C5829558FD6D25BC4635C5A30CF98E8C878B10D3",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@receivingId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ipAddress",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@Result",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  true
+                                           }
+                                       ]
+                    },
+                    {
+                        "name":  "U_UnPostStockReceiving",
+                        "present":  true,
+                        "object_type":  "SQL_STORED_PROCEDURE",
+                        "definition_sha256":  "E249D48663752BCE3A5FE7E0C2F724BD4DB10DE4FC7627E990E406EBFC85F875",
+                        "parameters":  [
+                                           {
+                                               "name":  "@hospId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@receivingId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@remark",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  2000,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@userId",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@ipAddress",
+                                               "data_type":  "nvarchar",
+                                               "max_length":  100,
+                                               "precision":  0,
+                                               "scale":  0,
+                                               "is_output":  false
+                                           },
+                                           {
+                                               "name":  "@Result",
+                                               "data_type":  "int",
+                                               "max_length":  4,
+                                               "precision":  10,
+                                               "scale":  0,
+                                               "is_output":  true
+                                           }
+                                       ]
+                    }
+                ]
+}

@@ -1,0 +1,694 @@
+{
+  "scope": "loopback build smoke, no database or Redis connection",
+  "assembly_sha256": "56d1c681d0c1c72b20d11b153fa585feb01068ff8523bc6d73127822a7c80358",
+  "swagger_status": 200,
+  "contracts": [
+    {
+      "method": "GET",
+      "path": "/api/User/getUserTabAndSubMenuMapping",
+      "found": true,
+      "operation_id": null,
+      "parameters": [
+        {
+          "name": "branchId",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "roleId",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "request_schemas": {},
+      "response_schemas": {
+        "200": {}
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/Store/getStockReceivingList",
+      "found": true,
+      "operation_id": null,
+      "parameters": [
+        {
+          "name": "branchId",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "fromDate",
+          "in": "query",
+          "schema": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        {
+          "name": "toDate",
+          "in": "query",
+          "schema": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        {
+          "name": "vendorId",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "statusId",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "search",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request_schemas": {},
+      "response_schemas": {
+        "200": {}
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/Store/getStockReceivingDetails",
+      "found": true,
+      "operation_id": null,
+      "parameters": [
+        {
+          "name": "receivingId",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "request_schemas": {},
+      "response_schemas": {
+        "200": {}
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/Chat/getChatCapabilities",
+      "found": true,
+      "operation_id": null,
+      "parameters": [
+        {
+          "name": "BranchId",
+          "in": "query",
+          "schema": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "RoleId",
+          "in": "query",
+          "schema": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "request_schemas": {},
+      "response_schemas": {
+        "200": {}
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/Chat/getChatMessages",
+      "found": true,
+      "operation_id": null,
+      "parameters": [
+        {
+          "name": "BranchId",
+          "in": "query",
+          "schema": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "RoleId",
+          "in": "query",
+          "schema": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "conversationId",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "beforeSequence",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32",
+            "default": 35
+          }
+        }
+      ],
+      "request_schemas": {},
+      "response_schemas": {
+        "200": {}
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/Patient/getPatientMaster",
+      "found": true,
+      "operation_id": null,
+      "parameters": [
+        {
+          "name": "patientId",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "uhid",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "contactNumber",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "branchId",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "request_schemas": {},
+      "response_schemas": {
+        "200": {}
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/Patient/searchPatientMaster",
+      "found": true,
+      "operation_id": null,
+      "parameters": [
+        {
+          "name": "patientId",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "uhid",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "firstName",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "middleName",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "lastName",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "relativeName",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "dob",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "contactNumber",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "emergencyContactNumber",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "address",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "registrationDate",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "ipdNo",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "branchId",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "request_schemas": {},
+      "response_schemas": {
+        "200": {}
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/Store/saveStockReceiving",
+      "found": true,
+      "operation_id": null,
+      "parameters": [],
+      "request_schemas": {
+        "application/json": {
+          "$ref": "#/components/schemas/StockReceivingSaveRequest"
+        },
+        "text/json": {
+          "$ref": "#/components/schemas/StockReceivingSaveRequest"
+        },
+        "application/*+json": {
+          "$ref": "#/components/schemas/StockReceivingSaveRequest"
+        }
+      },
+      "response_schemas": {
+        "200": {}
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/Patient/createUpdatePatientMaster",
+      "found": true,
+      "operation_id": null,
+      "parameters": [],
+      "request_schemas": {
+        "multipart/form-data": {
+          "required": [
+            "AgeDays",
+            "AgeMonths",
+            "AgeYears",
+            "BranchId",
+            "CorporateId",
+            "Dob",
+            "FirstName",
+            "Gender",
+            "SelfContactNumber",
+            "Title"
+          ],
+          "type": "object",
+          "properties": {
+            "PatientId": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "BranchId": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "RoleId": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "Title": {
+              "maxLength": 20,
+              "minLength": 0,
+              "type": "string"
+            },
+            "FirstName": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "MiddleName": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "LastName": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "AgeYears": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "AgeMonths": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "AgeDays": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "Dob": {
+              "type": "string"
+            },
+            "Gender": {
+              "pattern": "^(Male|Female|Other)$",
+              "type": "string"
+            },
+            "MaritalStatus": {
+              "maxLength": 50,
+              "minLength": 0,
+              "type": "string"
+            },
+            "Relation": {
+              "maxLength": 50,
+              "minLength": 0,
+              "type": "string"
+            },
+            "RelativeName": {
+              "maxLength": 256,
+              "minLength": 0,
+              "type": "string"
+            },
+            "IdProofName": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "IdProofNumber": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "SelfContactNumber": {
+              "pattern": "^\\d{10}$",
+              "type": "string"
+            },
+            "EmergencyContactNumber": {
+              "maxLength": 20,
+              "minLength": 0,
+              "type": "string"
+            },
+            "Email": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string",
+              "format": "email"
+            },
+            "PrivilegedCardNumber": {
+              "maxLength": 50,
+              "minLength": 0,
+              "type": "string"
+            },
+            "Address": {
+              "maxLength": 1000,
+              "minLength": 0,
+              "type": "string"
+            },
+            "CountryId": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "Country": {
+              "type": "string"
+            },
+            "StateId": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "State": {
+              "type": "string"
+            },
+            "DistrictId": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "District": {
+              "type": "string"
+            },
+            "CityId": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "City": {
+              "type": "string"
+            },
+            "InsuranceCompanyId": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "CorporateId": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            },
+            "CardNo": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "PatientImageFile": {
+              "type": "string",
+              "format": "binary"
+            },
+            "IsVaccination": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "VipPatient": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "PolicyNo": {
+              "type": "string"
+            },
+            "PolicyCardNo": {
+              "type": "string"
+            },
+            "ExpiryDate": {
+              "type": "string"
+            },
+            "CardHolder": {
+              "type": "string"
+            },
+            "ReferalNo": {
+              "type": "string"
+            },
+            "ReferalDate": {
+              "type": "string"
+            },
+            "OnlinePtId": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "HealthId": {
+              "type": "string"
+            },
+            "HealthIdNumber": {
+              "type": "string"
+            },
+            "LandlineNo": {
+              "type": "string"
+            },
+            "BirthPlace": {
+              "type": "string"
+            },
+            "Religion": {
+              "type": "string"
+            },
+            "RelationPhone": {
+              "type": "string"
+            },
+            "RelationAge": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "RelationGender": {
+              "type": "string"
+            },
+            "EMG_FirstName": {
+              "type": "string"
+            },
+            "EMG_LastName": {
+              "type": "string"
+            },
+            "EMG_Relation": {
+              "type": "string"
+            },
+            "EMG_MobileNo": {
+              "type": "string"
+            },
+            "EMG_ResidentNo": {
+              "type": "string"
+            },
+            "EMG_Address": {
+              "type": "string"
+            },
+            "IsInternational": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "Locality": {
+              "type": "string"
+            },
+            "PassportNumber": {
+              "type": "string"
+            },
+            "InternationalNo": {
+              "type": "string"
+            },
+            "MembershipNo": {
+              "type": "string"
+            },
+            "PatientType": {
+              "type": "string"
+            },
+            "IdentityMark": {
+              "type": "string"
+            },
+            "IdentityMark2": {
+              "type": "string"
+            },
+            "ReferenceType": {
+              "type": "string"
+            },
+            "Remarks": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "response_schemas": {
+        "200": {}
+      }
+    }
+  ],
+  "challenges": [
+    {
+      "path": "/api/User/getUserTabAndSubMenuMapping",
+      "anonymous": 401,
+      "invalid_bearer": 401
+    },
+    {
+      "path": "/api/Store/getStockReceivingList",
+      "anonymous": 401,
+      "invalid_bearer": 401
+    },
+    {
+      "path": "/api/Store/getStockReceivingDetails",
+      "anonymous": 401,
+      "invalid_bearer": 401
+    },
+    {
+      "path": "/api/Chat/getChatCapabilities",
+      "anonymous": 401,
+      "invalid_bearer": 401
+    },
+    {
+      "path": "/api/Chat/getChatMessages",
+      "anonymous": 401,
+      "invalid_bearer": 401
+    },
+    {
+      "path": "/api/Patient/getPatientMaster",
+      "anonymous": 401,
+      "invalid_bearer": 401
+    },
+    {
+      "path": "/api/Patient/searchPatientMaster",
+      "anonymous": 401,
+      "invalid_bearer": 401
+    },
+    {
+      "path": "/api/Chat/hub",
+      "anonymous": 401,
+      "invalid_bearer": 401
+    }
+  ],
+  "passed": true
+}

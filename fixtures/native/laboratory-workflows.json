@@ -1,0 +1,86 @@
+{
+  "version": "laboratory-english-candidate-1",
+  "classification": "platform-guidance",
+  "guides": [
+    {
+      "route": "sample-management",
+      "language": "en",
+      "owner": "laboratory",
+      "overview": "status-cards",
+      "source_file": "HIS_Frontend/src/screens/sampleManagement/utils/cardRules.ts",
+      "source_line": 47,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "status-cards",
+          "title": "Sample Management · Status cards",
+          "keywords": [
+            "sample management status cards",
+            "collection pending sample collected"
+          ],
+          "text": "Choose a status card to filter the loaded list. Collection Pending shows non-rejected samples that require collection and have not been collected. Sample Collected shows collected samples that have not been rejected. Sample Rejected shows rejected samples. For practice, open Collection Pending and then Sample Collected to compare the two queues."
+        }
+      ]
+    },
+    {
+      "route": "department-receive",
+      "language": "en",
+      "owner": "laboratory",
+      "overview": "receiving-queue",
+      "source_file": "HIS_Frontend/src/screens/departmentReceive/index.tsx",
+      "source_line": 150,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "receiving-queue",
+          "title": "Department Receiving · Status filters",
+          "keywords": [
+            "department receiving pending status card",
+            "department receive filter list"
+          ],
+          "text": "On Department Receiving, select Dept. Receiving Pending to see samples that have reached the department, require receiving and have neither been received nor rejected. Select Department Received to review received rows. Choosing a card switches to the test view and filters the list already loaded on the page."
+        }
+      ]
+    },
+    {
+      "route": "lab-tat-monitor",
+      "language": "en",
+      "owner": "laboratory",
+      "overview": "monitor-views",
+      "source_file": "HIS_Frontend/src/screens/labTatMonitor/index.tsx",
+      "source_line": 21,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "monitor-views",
+          "title": "Lab TAT Monitor · Performance and worklist",
+          "keywords": [
+            "lab tat monitor worklist and performance",
+            "live worklist late register"
+          ],
+          "text": "Use TAT Dashboard for performance by priority, shift and department. Open Live Worklist to review pending samples, the time remaining and those breaching their target. Use Late Register to review late reports and their recorded reasons. On the dashboard you can choose a period, department and priority. Live Worklist shows the department filter."
+        }
+      ]
+    },
+    {
+      "route": "laboratory-help-desk",
+      "language": "en",
+      "owner": "laboratory",
+      "overview": "search-filters",
+      "source_file": "HIS_Frontend/src/screens/laboratoryHelpDesk/index.tsx",
+      "source_line": 381,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "search-filters",
+          "title": "Laboratory Help Desk · Search filters",
+          "keywords": [
+            "laboratory help desk date type department search",
+            "laboratory help desk filter investigations"
+          ],
+          "text": "Enter From Date and, if needed, To Date. Use Type to choose All, OPD or IPD. Narrow the search by Department, Investigation Name or a reference from your authorized HIS screen, then select Search. For practice, set Type to OPD and choose a department before searching."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "version": "purchase-request-english-candidate-1",
+  "classification": "platform-guidance",
+  "guides": [
+    {
+      "route": "purchase-request",
+      "language": "en",
+      "owner": "procurement",
+      "overview": "request-validation",
+      "source_file": "HIS_Frontend/src/screens/purchaseRequest/index.tsx",
+      "source_line": 188,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "request-validation",
+          "title": "Purchase Request · Departments and item quantities",
+          "keywords": ["purchase request validation before saving", "from department to department item quantity"],
+          "text": "Select both From Department and To Department. They must be different. Add at least one item and enter a requested quantity greater than zero for every item. Review the request, then choose Save as Draft or Save & Send for Approval in HIS. If saving succeeds and sending fails, HIS keeps the request as a draft."
+        }
+      ]
+    }
+  ]
+}

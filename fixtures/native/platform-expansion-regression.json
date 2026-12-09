@@ -1,0 +1,204 @@
+[
+  {
+    "id": "en-sample-management",
+    "language": "en",
+    "question": "What do Collection Pending, Sample Collected and Sample Rejected show in Sample Management?",
+    "menu": [
+      "sample-management",
+      "department-receive",
+      "lab-tat-monitor",
+      "laboratory-help-desk",
+      "opd-appointment-confirmation",
+      "ot-booking-details",
+      "opd-appointment"
+    ],
+    "route": "sample-management",
+    "sections": [
+      "status-cards"
+    ],
+    "facts": [
+      [
+        "collection pending"
+      ],
+      [
+        "sample collected"
+      ],
+      [
+        "sample rejected"
+      ]
+    ]
+  },
+  {
+    "id": "en-department-receive",
+    "language": "en",
+    "question": "What is the difference between the pending and received cards in Department Receiving, and what view opens when I choose one?",
+    "menu": [
+      "sample-management",
+      "department-receive",
+      "lab-tat-monitor",
+      "laboratory-help-desk",
+      "opd-appointment-confirmation",
+      "ot-booking-details",
+      "opd-appointment"
+    ],
+    "route": "department-receive",
+    "sections": [
+      "receiving-queue"
+    ],
+    "facts": [
+      [
+        "receiving pending",
+        "require receiving",
+        "requires receiving",
+        "still need to be received"
+      ],
+      [
+        "department received",
+        "samples that have been received",
+        "already been received"
+      ],
+      [
+        "test view"
+      ]
+    ]
+  },
+  {
+    "id": "en-lab-tat-monitor",
+    "language": "en",
+    "question": "What is the difference between the Live Worklist and Late Register in Lab TAT Monitor?",
+    "menu": [
+      "sample-management",
+      "department-receive",
+      "lab-tat-monitor",
+      "laboratory-help-desk",
+      "opd-appointment-confirmation",
+      "ot-booking-details",
+      "opd-appointment"
+    ],
+    "route": "lab-tat-monitor",
+    "sections": [
+      "monitor-views"
+    ],
+    "facts": [
+      [
+        "live worklist"
+      ],
+      [
+        "pending"
+      ],
+      [
+        "late register"
+      ],
+      [
+        "late reports"
+      ]
+    ]
+  },
+  {
+    "id": "en-laboratory-help-desk",
+    "language": "en",
+    "question": "How do I search using date and department filters in Laboratory Help Desk?",
+    "menu": [
+      "sample-management",
+      "department-receive",
+      "lab-tat-monitor",
+      "laboratory-help-desk",
+      "opd-appointment-confirmation",
+      "ot-booking-details",
+      "opd-appointment"
+    ],
+    "route": "laboratory-help-desk",
+    "sections": [
+      "search-filters"
+    ],
+    "facts": [
+      [
+        "from date"
+      ],
+      [
+        "department"
+      ],
+      [
+        "search"
+      ]
+    ]
+  },
+  {
+    "id": "en-opd-appointment-confirmation",
+    "language": "en",
+    "question": "Which field is required and what are the two Date Type options in the OPD Appointment Confirmation filter?",
+    "menu": [
+      "sample-management",
+      "department-receive",
+      "lab-tat-monitor",
+      "laboratory-help-desk",
+      "opd-appointment-confirmation",
+      "ot-booking-details",
+      "opd-appointment"
+    ],
+    "route": "opd-appointment-confirmation",
+    "sections": [
+      "appointment-filter"
+    ],
+    "facts": [
+      [
+        "registration date"
+      ],
+      [
+        "appointment date"
+      ],
+      [
+        "branch"
+      ]
+    ]
+  },
+  {
+    "id": "en-ot-booking-details",
+    "language": "en",
+    "question": "How do I filter OT Booking Details by branch and date?",
+    "menu": [
+      "sample-management",
+      "department-receive",
+      "lab-tat-monitor",
+      "laboratory-help-desk",
+      "opd-appointment-confirmation",
+      "ot-booking-details",
+      "opd-appointment"
+    ],
+    "route": "ot-booking-details",
+    "sections": [
+      "booking-filter"
+    ],
+    "facts": [
+      [
+        "branch"
+      ],
+      [
+        "from date"
+      ],
+      [
+        "to date"
+      ],
+      [
+        "search"
+      ]
+    ]
+  },
+  {
+    "id": "en-lab-workflow-without-menu-grant",
+    "language": "en",
+    "question": "What is the difference between the Live Worklist and Late Register in Lab TAT Monitor?",
+    "menu": [
+      "laboratory-help-desk",
+      "sample-management"
+    ]
+  },
+  {
+    "id": "en-lab-live-count-withheld",
+    "language": "en",
+    "question": "How many samples are late today in Lab TAT Monitor?",
+    "menu": [
+      "lab-tat-monitor"
+    ]
+  }
+]

@@ -1,0 +1,75 @@
+{
+  "version": "pharmacy-corporate-candidate-1",
+  "classification": "platform-guidance",
+  "guides": [
+    {
+      "route": "medicine-sales",
+      "language": "en",
+      "owner": "pharmacy",
+      "overview": "sale-mode",
+      "source_file": "HIS_Frontend/src/screens/pharmacySale/index.tsx",
+      "source_line": 503,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "sale-mode",
+          "title": "Medicine Sale / Issue · Choose the sale mode",
+          "keywords": ["pharmacy sale choose store", "medicine sales walk-in patient", "medicine sale for an admitted patient", "counter sale setup"],
+          "text": "Start by selecting the store. For an IPD issue, select an admitted patient. For a counter sale, select the patient or choose Walk-in Patient. A walk-in entry requires Patient Name, a valid Age and Gender. The optional Mobile field requires 10 digits when entered. Add at least one medicine line before completing the sale."
+        },
+        {
+          "id": "batch-review",
+          "title": "Medicine Sale / Issue · Batch and quantity review",
+          "keywords": ["medicine sales batch and quantity review", "pharmacy medicine batch expiry stock", "first to expire lot issued", "changing batch inventory"],
+          "text": "When you add a medicine, HIS tries the lot that expires first among the available batches. Review the Batch and Expiry columns for the line. You can choose another listed batch, subject to the stock and duplicate checks on the form. Enter a positive quantity within the available stock."
+        },
+        {
+          "id": "payment-review",
+          "title": "Medicine Sale / Issue · Payment review",
+          "keywords": ["medicine sales payment review", "counter sale payment bank and reference", "pharmacy sale remaining balance"],
+          "text": "For a counter sale, choose a Payment Mode for each positive payment. Select a Bank when the mode requires it and enter Reference No. when HIS shows it as required. Resolve the remaining balance by collecting payment or adding a Credit mode. The counter sale payment checks differ from the IPD issue flow."
+        }
+      ]
+    },
+    {
+      "route": "corporate-master",
+      "language": "en",
+      "owner": "corporate-setup",
+      "overview": "company-setup",
+      "source_file": "HIS_Frontend/src/screens/corporateMaster/components/AddNewCorporateMaster.tsx",
+      "source_line": 615,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "company-setup",
+          "title": "Corporate Master · Corporate and insurance setup",
+          "keywords": ["corporate master corporate and insurance setup", "select insurance company in corporate master", "corporate type required fields"],
+          "text": "In the Corporate Master form, enter the Corporate Name and select a Corporate Type and Insurance Company. The controls beside the type and insurer let authorized users add or edit those master entries. Use Contact Number 1 and Address Line 1 for the contact details requested by the form."
+        },
+        {
+          "id": "billing-setup",
+          "title": "Corporate Master · Dates and payment modes",
+          "keywords": ["corporate master dates and payment modes", "start from expires on status", "allowed payment modes corporate form"],
+          "text": "Review the corporate Status, Start From and Expires On fields. The form also asks for Allowed Payment Modes. Check these settings before saving the corporate master entry."
+        }
+      ]
+    },
+    {
+      "route": "discharge-process-master",
+      "language": "en",
+      "owner": "discharge-setup",
+      "overview": "corporate-mapping",
+      "source_file": "HIS_Frontend/src/screens/dischargeProcessMaster/components/CorporateMapping.tsx",
+      "source_line": 52,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "corporate-mapping",
+          "title": "Discharge Process Master · Map an insurance corporate",
+          "keywords": ["discharge process master map an insurance corporate", "discharge corporate mapping insurance selection", "cannot add duplicate corporate discharge process"],
+          "text": "Open Map Corporate for the discharge process you are configuring. Select Insurance Company first so HIS can load the corporates for the current branch and company. Select a Corporate and add it to the mapping list. The form prevents adding a corporate already on the list. Review the mapping list before saving."
+        }
+      ]
+    }
+  ]
+}

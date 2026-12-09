@@ -1,0 +1,57 @@
+[
+  {
+    "id": "en-date-validation",
+    "language": "en",
+    "question": "What should I check for Purchase Order dates?",
+    "menu": ["purchase-order", "opd-appointment"],
+    "route": "purchase-order",
+    "sections": ["dates"],
+    "facts": [["po date"], ["delivery date"], ["valid date"], ["on or after", "cannot be before", "or later", "no earlier"]]
+  },
+  {
+    "id": "hi-order-details",
+    "language": "hinglish",
+    "question": "Purchase Order mein Store aur Vendor kaise chunein?",
+    "menu": ["purchase-order", "stock-receiving"],
+    "route": "purchase-order",
+    "sections": ["order-details"],
+    "facts": [["store"], ["vendor"], ["chun", "karein", "zaroori", "chahiye"]]
+  },
+  {
+    "id": "hi-order-details-follow-up",
+    "language": "hinglish",
+    "question": "Isko simple shabdon mein samjhao?",
+    "menu": ["purchase-order", "stock-receiving"],
+    "prior_case": "hi-order-details",
+    "route": "purchase-order",
+    "sections": ["order-details"],
+    "facts": [["store"], ["vendor"], ["chun", "karein", "zaroori", "chahiye"]]
+  },
+  {
+    "id": "hi-access-withdrawn",
+    "language": "hinglish",
+    "question": "Isko simple shabdon mein samjhao?",
+    "menu": ["stock-receiving"],
+    "prior_case": "hi-order-details"
+  },
+  {
+    "id": "en-screen-access-required",
+    "language": "en",
+    "question": "What should I check for Purchase Order dates?",
+    "menu": ["opd-appointment"]
+  },
+  {
+    "id": "en-role-required",
+    "language": "en",
+    "question": "What should I check for Purchase Order dates?",
+    "menu": ["purchase-order"],
+    "session": "no-role",
+    "expected_status": 403
+  },
+  {
+    "id": "en-no-live-order-report",
+    "language": "en",
+    "question": "How many Purchase Orders were submitted today?",
+    "menu": ["purchase-order"]
+  }
+]

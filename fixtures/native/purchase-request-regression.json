@@ -1,0 +1,23 @@
+[
+  {
+    "id": "en-purchase-request-validation",
+    "language": "en",
+    "question": "Which departments and quantities must I check before saving a Purchase Request?",
+    "menu": ["purchase-request", "stock-receiving"],
+    "route": "purchase-request",
+    "sections": ["request-validation"],
+    "facts": [["from department"], ["to department"], ["different", "must not be the same"], ["greater than zero", "positive", "non-zero", "nonzero", "at least one", "more than zero"]]
+  },
+  {
+    "id": "en-purchase-request-outside-menu",
+    "language": "en",
+    "question": "Which departments and quantities must I check before saving a Purchase Request?",
+    "menu": ["stock-receiving"]
+  },
+  {
+    "id": "en-purchase-request-live-count-withheld",
+    "language": "en",
+    "question": "How many Purchase Requests were sent today?",
+    "menu": ["purchase-request"]
+  }
+]

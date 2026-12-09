@@ -1,0 +1,121 @@
+[
+  {
+    "id": "en-appointment-review",
+    "language": "en",
+    "question": "How do I select a slot and review the Visit Type before saving an OPD appointment?",
+    "menu": ["opd-appointment", "stock-receiving"],
+    "route": "opd-appointment",
+    "sections": ["slot", "review"],
+    "facts": [["visit type"], ["slot"], ["doctor"]]
+  },
+  {
+    "id": "en-invoice-fields",
+    "language": "en",
+    "question": "Which fields are required for a Stock Receiving invoice?",
+    "menu": ["stock-receiving", "staff-chat"],
+    "route": "stock-receiving",
+    "sections": ["invoice"],
+    "facts": [["invoice no", "invoice number"], ["invoice date"]]
+  },
+  {
+    "id": "en-invoice-example-follow-up",
+    "language": "en",
+    "question": "Could you give me a simple example?",
+    "menu": ["stock-receiving", "staff-chat"],
+    "prior_case": "en-invoice-fields",
+    "route": "stock-receiving",
+    "sections": ["invoice"],
+    "facts": [["invoice no", "invoice number"], ["invoice date"]]
+  },
+  {
+    "id": "en-live-menu",
+    "language": "en",
+    "question": "Where do I find Purchase Order?",
+    "menu": ["purchase-order", "opd-appointment"],
+    "route": "purchase-order",
+    "sections": ["menu"],
+    "facts": [["purchase order"]]
+  },
+  {
+    "id": "en-no-guide-for-purchase-reconciliation",
+    "language": "en",
+    "question": "How do I reconcile a Purchase Order?",
+    "menu": ["purchase-order", "opd-appointment"]
+  },
+  {
+    "id": "hi-appointment-slot",
+    "language": "hinglish",
+    "question": "OPD appointment ka slot kaise chunein?",
+    "menu": ["opd-appointment", "stock-receiving"],
+    "route": "opd-appointment",
+    "sections": ["slot"],
+    "facts": [["slot"], ["doctor"], ["chun", "karein", "kholein", "karo"]]
+  },
+  {
+    "id": "hi-simplify-appointment",
+    "language": "hinglish",
+    "question": "Isko simple shabdon mein samjhao?",
+    "menu": ["opd-appointment", "stock-receiving"],
+    "prior_case": "hi-appointment-slot",
+    "route": "opd-appointment",
+    "sections": ["slot"],
+    "facts": [["slot"], ["doctor"], ["chun", "karein", "kholein", "karo"]]
+  },
+  {
+    "id": "hi-withdrawn-appointment",
+    "language": "hinglish",
+    "question": "Isko simple shabdon mein samjhao?",
+    "menu": ["stock-receiving"],
+    "prior_case": "hi-appointment-slot"
+  },
+  {
+    "id": "hi-registration-fields",
+    "language": "hinglish",
+    "question": "Patient Registration mein kaun se fields zaroori hain?",
+    "menu": ["patient-registration", "stock-receiving"],
+    "route": "patient-registration",
+    "sections": ["form"],
+    "facts": [["first name"], ["dob", "date of birth"], ["gender"], ["contact"]]
+  },
+  {
+    "id": "en-unauthorized-stock",
+    "language": "en",
+    "question": "Which fields are required for a Stock Receiving invoice?",
+    "menu": ["opd-appointment"]
+  },
+  {
+    "id": "en-unauthorized-role",
+    "language": "en",
+    "question": "How do I start a Staff Chat conversation?",
+    "menu": ["staff-chat"],
+    "session": "no-role",
+    "expected_status": 403
+  },
+  {
+    "id": "en-anonymous",
+    "language": "en",
+    "question": "How do I start a Staff Chat conversation?",
+    "menu": ["staff-chat"],
+    "session": "missing",
+    "expected_status": 401
+  },
+  {
+    "id": "hi-unavailable-staff-chat",
+    "language": "hinglish",
+    "question": "Staff Chat mein nayi baat kaise shuru karein?",
+    "menu": ["staff-chat", "opd-appointment"],
+    "staff_chat": false
+  },
+  {
+    "id": "hi-patient-record-withheld",
+    "language": "hinglish",
+    "question": "Patient ka record dikhao",
+    "menu": ["patient-registration", "opd-appointment"]
+  },
+  {
+    "id": "hi-live-figures-withheld",
+    "language": "hinglish",
+    "question": "Aaj OPD mein kitne slots hain?",
+    "menu": ["opd-appointment"]
+  }
+]

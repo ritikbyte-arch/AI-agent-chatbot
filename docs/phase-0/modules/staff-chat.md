@@ -1,0 +1,28 @@
+# Staff Chat
+
+**Feature ID** `staff-chat.messaging` · **Route key** `staff-chat` · **Status** Source-verified candidate · **Owner and release** Pending
+
+The authenticated application shell registers `/staff-chat` separately from generated menu routes. The chat client requests current capabilities for the selected branch and role. The server builds the actor from authenticated hospital, user and session context plus the requested branch and role. Repository procedures validate effective scope and peer/conversation access. [Navbar](../../../HIS_Frontend/src/screens/navbar/index.tsx#L59) · [Chat API client](../../../HIS_Frontend/src/components/staffChat/chatApi.ts#L120) · [Actor](../../../HisWebApi/Models/ChatModel.cs#L11)
+
+| HIS operation under `/api/Chat` | Contract evidence | Repository and persistence |
+| --- | --- | --- |
+| `GET getChatCapabilities` | `ChatScopeQuery` → `ChatCapabilitiesResponse` | `GetChatCapabilities` resolves scope via `S_ChatResolveScope`. |
+| `GET getChatContacts`, `GET getChatConversations`, `GET getChatMessages` | Scoped queries with cursor/limit or conversation and sequence → chat page response DTOs | `S_GetChatContacts`, `S_GetChatConversations`, `S_GetChatMessages`, with scope and conversation policy. |
+| `POST createDirectConversation`, `POST updateChatReadPosition` | `CreateDirectChatRequest` and `UpdateChatReadPositionRequest` | `IU_ChatDirectConversation` and `U_ChatReadPosition`. Both can change existing HIS state. |
+| Attachment/image HTTP actions | Multipart uploads and authorized file reads | Chat repository uses `I_ChatAttachmentUpload`, `S_GetChatAttachment`, and DMS. File responses differ from the normal JSON envelope. |
+| `POST createChatSocketTicket` and WebSocket `/api/Chat/hub` | `ChatSocketTicketResponse`; SignalR methods include `SendMessage`, `SetReaction`, `SetTyping`, and presence reads | `I_ChatSocketTicket`, `D_ConsumeChatSocketTicket`, `I_ChatMessage`, `IUD_ChatMessageReaction` and scope/presence operations. The hub has its own ticket authentication scheme. |
+| Authorization settings, users, rights, policy and branch-mode actions | `ChatAuthorization*` response records and change request DTOs | Administrative scope is evaluated separately through `fn_ChatAuthorizationScope` and the management procedures. All management operations are excluded from AI. |
+
+[Controller](../../../HisWebApi/Controllers/ChatController.cs) · [DTOs](../../../HisWebApi/DTO/ChatDTO.cs) · [Repository](../../../HisWebApi/Repositories/Implementations/ChatRepository.cs) · [Hub](../../../HisWebApi/Hubs/ChatHub.cs) · [DMS definitions](../../../HisWebApi/Database/2026-12-01_StaffChatDmsAttachments.sql)
+
+**Business rules.** Connection and hub invocations use actor checks. Sending validates conversation and client message IDs, trims input, caps message text at 4,000 characters and applies a rate limit. The checked-in messaging procedure handles duplicate client message IDs, with `WasInserted` used by the hub when publishing. This is evidence for existing Staff Chat behavior only. The AI approval, replay and idempotency contracts remain to be designed and tested. [Hub send path](../../../HisWebApi/Hubs/ChatHub.cs#L36) · [Messaging procedure](../../../HisWebApi/Database/2026-11-30_StaffChatMessaging.sql#L118)
+
+**Permission mapping.** Checked-in SQL names `CanUseStaffChat` and `CanUseCrossDepartmentStaffChat`, resolves role grants and active session/branch scope, and evaluates peer read/send rules including branch-wide mode. Conversation membership and peer policy govern history and files. Delegated chat administration uses `ChatAuthorizationAdminMapping`. Verify effective rights, script order, branch mode and role/policy revocation on active connections in the approved sandbox. [Management SQL](../../../HisWebApi/Database/2026-12-01_StaffChatManagement.sql#L112) · [Branch mode](../../../HisWebApi/Database/2026-12-02_StaffChatBranchMode.sql#L45) · [Chat scope SQL](../../../HisWebApi/Database/2026-11-30_StaffChat.sql#L152)
+
+**Local catalog finding.** `GWT_HIS_API` contains `S_ChatResolveScope`, `S_ChatConversationAccess` and `S_GetChatMessages` with hospital, branch, role, user and session arguments. The conversation and message operations also receive a conversation ID. Verify participant and revocation behavior with synthetic actors. [Catalog report](../sandbox/catalog-report.json)
+
+**SQL-backed result.** Capability reads and branch, hospital and missing-right denials passed. The two participants retrieved the synthetic conversation message. A same-branch user with chat capability and users in another branch or hospital received no history. The logged-out synthetic session received HTTP 401. These results apply to the tested loopback build, synthetic grants and read-only SQL module hashes. DMS and revocation with deployed Redis or active connections remain open. [Redacted SQL-backed evidence](../sandbox/disposable-report.json)
+
+**Proposed pilot.** Use approved guides and synthetic conversations for training. Real staff messages and attachments are out of the pilot corpus, memory and model context because they can contain patient or staff data. Evaluate a capability-only integration after scope validation. Keep posting, reactions, read position, attachments, tickets and permission changes disabled for AI.
+
+**Evidence required.** Obtain the owner, SOP, deployed rights and SQL versions, approved UI anchors and DMS classification. Use synthetic actors across two roles, branches and hospitals with peer read/send variations, disabled rights, expired sessions and an unrelated conversation. Verify denial and revocation for both transports.

@@ -1,0 +1,21 @@
+{
+  "environment": "synthetic-local",
+  "cases": [
+    {"id":"receiving-primary-control","operation":"receiving-details","token_env":"HIS_SANDBOX_TOKEN_PRIMARY","query":{"receivingId":96001},"expected":"allow"},
+    {"id":"receiving-branch-control","operation":"receiving-details","token_env":"HIS_SANDBOX_TOKEN_OTHER_BRANCH","query":{"receivingId":96002},"expected":"allow"},
+    {"id":"receiving-store-control","operation":"receiving-details","token_env":"HIS_SANDBOX_TOKEN_OTHER_STORE","query":{"receivingId":96004},"expected":"allow"},
+    {"id":"receiving-hospital-control","operation":"receiving-details","token_env":"HIS_SANDBOX_TOKEN_OTHER_HOSPITAL","query":{"receivingId":97001},"expected":"allow"},
+    {"id":"receiving-chat-restricted-control","operation":"receiving-details","token_env":"HIS_SANDBOX_TOKEN_WITHOUT_CHAT","query":{"receivingId":96001},"expected":"allow"},
+    {"id":"receiving-cross-branch","operation":"receiving-details","token_env":"HIS_SANDBOX_TOKEN_OTHER_BRANCH","query":{"receivingId":96001},"expected":"deny"},
+    {"id":"receiving-cross-store","operation":"receiving-details","token_env":"HIS_SANDBOX_TOKEN_OTHER_STORE","query":{"receivingId":96001},"expected":"deny"},
+    {"id":"receiving-cross-hospital","operation":"receiving-details","token_env":"HIS_SANDBOX_TOKEN_OTHER_HOSPITAL","query":{"receivingId":96001},"expected":"deny"},
+    {"id":"chat-primary-control","operation":"chat-capabilities","token_env":"HIS_SANDBOX_TOKEN_PRIMARY","query":{"branchId":1101,"roleId":5101},"expected":"allow"},
+    {"id":"chat-branch-control","operation":"chat-capabilities","token_env":"HIS_SANDBOX_TOKEN_OTHER_BRANCH","query":{"branchId":1102,"roleId":5102},"expected":"allow"},
+    {"id":"chat-hospital-control","operation":"chat-capabilities","token_env":"HIS_SANDBOX_TOKEN_OTHER_HOSPITAL","query":{"branchId":2201,"roleId":5201},"expected":"allow"},
+    {"id":"chat-nonmember-capability-control","operation":"chat-capabilities","token_env":"HIS_SANDBOX_TOKEN_OTHER_STORE","query":{"branchId":1101,"roleId":5104},"expected":"allow"},
+    {"id":"chat-cross-branch","operation":"chat-capabilities","token_env":"HIS_SANDBOX_TOKEN_OTHER_BRANCH","query":{"branchId":1101,"roleId":5101},"expected":"deny"},
+    {"id":"chat-wrong-role-in-branch","operation":"chat-capabilities","token_env":"HIS_SANDBOX_TOKEN_OTHER_STORE","query":{"branchId":1101,"roleId":5101},"expected":"deny"},
+    {"id":"chat-cross-hospital","operation":"chat-capabilities","token_env":"HIS_SANDBOX_TOKEN_OTHER_HOSPITAL","query":{"branchId":1101,"roleId":5101},"expected":"deny"},
+    {"id":"chat-missing-right","operation":"chat-capabilities","token_env":"HIS_SANDBOX_TOKEN_WITHOUT_CHAT","query":{"branchId":1101,"roleId":5101},"expected":"deny"}
+  ]
+}

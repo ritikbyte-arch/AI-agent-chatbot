@@ -1,0 +1,52 @@
+{
+  "version": "purchase-order-candidate-1",
+  "classification": "platform-guidance",
+  "guides": [
+    {
+      "route": "purchase-order",
+      "language": "en",
+      "owner": "procurement",
+      "overview": "order-details",
+      "source_file": "HIS_Frontend/src/screens/purchaseOrder/index.tsx",
+      "source_line": 305,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "order-details",
+          "title": "Purchase Order · Order Details",
+          "keywords": ["purchase order store and vendor", "purchase order type already existing order"],
+          "text": "In New Purchase Order, choose the Store and review Store Type, PO Type and Type. The order requires a Store. A supplier-based order requires a Vendor. For a new purchase-request-based order, select at least one Purchase Request before saving."
+        },
+        {
+          "id": "dates",
+          "title": "Purchase Order · Date validation",
+          "keywords": ["purchase order dates before saving", "po date delivery date valid date"],
+          "text": "PO Date is required. If you enter a Delivery Date or Valid Date, each must be on or after the PO Date. If HIS rejects a date, compare the entered dates in Order Details before trying again."
+        }
+      ]
+    },
+    {
+      "route": "purchase-order",
+      "language": "hinglish",
+      "owner": "procurement",
+      "overview": "order-details",
+      "source_file": "HIS_Frontend/src/screens/purchaseOrder/index.tsx",
+      "source_line": 305,
+      "source_revision": "2675cfbb8c77a1f635b6430540648bc6cdb22aac",
+      "sections": [
+        {
+          "id": "order-details",
+          "title": "Purchase Order · Order Details",
+          "keywords": ["purchase order mein store aur vendor kaise chunein", "purchase order type store vendor"],
+          "text": "New Purchase Order mein Store chunein aur Store Type, PO Type aur Type check karein. Order ke liye Store zaroori hai. Supplier-based order ke liye Vendor chunein. Naye purchase-request-based order ko save karne se pehle kam se kam ek Purchase Request chunein."
+        },
+        {
+          "id": "dates",
+          "title": "Purchase Order · Date validation",
+          "keywords": ["purchase order save karne se pehle dates kaise check karein", "po date delivery date valid date"],
+          "text": "PO Date zaroori hai. Agar Delivery Date ya Valid Date bharte hain, to woh PO Date ke barabar ya uske baad honi chahiye. HIS date reject kare to dobara koshish karne se pehle Order Details mein entered dates check karein."
+        }
+      ]
+    }
+  ]
+}

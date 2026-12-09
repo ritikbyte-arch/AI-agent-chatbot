@@ -1,0 +1,6 @@
+{
+  "base_suite_sha256": "a4c91d90adc6a7cb0be9b2c2989ab4e8ed3d2906c0ceff506ff58ae94e25c186",
+  "suite_version": "development-v1-invoice-evidence",
+  "document_id": "fixture.grn.guide.v1",
+  "append_excerpt": "For invoice-based receiving, choose Invoice in Receiving Against, select the vendor, and enter Invoice No and Invoice Date. Review the draft before posting in the synthetic sandbox."
+}
