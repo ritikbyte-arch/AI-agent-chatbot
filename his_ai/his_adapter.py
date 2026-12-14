@@ -185,6 +185,38 @@ def _words(text: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", text.casefold()))
 
 
+# ---------------- Medical Vendor Master ----------------
+VENDOR_ROUTE = "vendor-master"
+_MAX_VENDORS_SHOWN = 25
+# The fields staff work with on Vendor Master; audit columns and verification flags stay out of the answer.
+_VENDOR_SHOWN_FIELDS = ("vendorId", "vendorName", "type", "contactNo", "email", "dlno", "gstinNo", "creditDays",
+                        "pincode", "mappingBranch")
+# CreateUpdateVendorMasterRequest (HisWebApi/DTO/StoreDTO.cs): a save always sends the whole record.
+_VENDOR_SAVE_FIELDS = ("vendorId", "typeId", "type", "vendorName", "contactNo", "email", "dlno", "gstinNo", "address",
+                       "countryId", "stateId", "districtId", "cityId", "mappingBranch", "isActive", "pincode",
+                       "creditDays")
+VENDOR_EDITABLE_FIELDS = ("vendorName", "contactNo", "email", "dlno", "gstinNo", "address", "pincode", "creditDays",
+                          "isActive")
+_VENDOR_REQUIRED_NEW = ("vendorName", "contactNo", "dlno", "gstinNo")
+# New vendors from this assistant are Medical vendors, as on the Medical Vendor Master screen (TypeId 1).
+_MEDICAL_VENDOR_TYPE = (1, "Medical")
+
+
+def compact_vendor(row: dict[str, Any]) -> dict[str, Any]:
+    vendor = {key: row.get(key) for key in _VENDOR_SHOWN_FIELDS}
+    # HIS joins empty location parts too ("Test address , , , ,"): keep only the parts that say something.
+    full = str(row.get("fullAddress") or row.get("address") or "")
+    vendor["address"] = ", ".join(part.strip() for part in full.split(",") if part.strip())
+    vendor["status"] = "Active" if _truthy(row.get("isActive")) else "Inactive"
+    return vendor
+
+
+def _vendor_matches(row: dict[str, Any], search: str) -> bool:
+    """Every word of the search starts a word of the vendor name ("srp pharma" finds "SRP Pharma Distributors")."""
+    name_words = _words(str(row.get("vendorName") or "")).split()
+    return all(any(word.startswith(part) for word in name_words) for part in _words(search).split())
+
+
 _MAX_SLOTS_SHOWN = 40
 _ISO_DAY = re.compile(r"(\d{4}-\d{2}-\d{2})")
 _DMY_DAY = re.compile(r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})")
@@ -731,6 +763,57 @@ class HisPlatformAdapter:
             raise HisAuthError(403, "HIS_SCREEN_REQUIRED")
         return {"canUseChat": True}
 
+    async def _vendor_rows(self, client: httpx.AsyncClient, scope: ResolvedScope, *, vendor_id: int | None = None,
+                           is_active: int | None = None) -> list[dict[str, Any]]:
+        if VENDOR_ROUTE not in scope.authorized_routes:
+            raise HisAuthError(403, "HIS_SCREEN_REQUIRED")
+        res = await self._get(client, "/Store/getVendorMasterList", scope.token,
+                              {"vendorId": vendor_id, "isActive": is_active})
+        rows = res.get("data")
+        return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+    async def get_vendors(self, scope: ResolvedScope, *, search: str = "", vendor_id: int | None = None,
+                          is_active: int | None = None) -> dict[str, Any]:
+        """Medical Vendor Master rows for the list, a name search or one vendor; needs Vendor Master in the menu."""
+        async with self._client() as client:
+            rows = await self._vendor_rows(client, scope, vendor_id=vendor_id, is_active=is_active)
+        if search.strip():
+            rows = [row for row in rows if _vendor_matches(row, search)]
+        active = sum(1 for row in rows if _truthy(row.get("isActive")))
+        return {"total": len(rows), "active": active, "inactive": len(rows) - active,
+                "vendors": [compact_vendor(row) for row in rows[:_MAX_VENDORS_SHOWN]]}
+
+    async def _save_vendor(self, client: httpx.AsyncClient, scope: ResolvedScope, args: dict[str, Any], *,
+                           status_only: bool = False) -> dict[str, Any]:
+        """Create a vendor, or change only the given fields of an existing one (re-read now, not at preview time).
+
+        A status change writes only the status: its vendorName is there to be shown on the confirmation card.
+        """
+        if VENDOR_ROUTE not in scope.authorized_routes:
+            raise HisAuthError(403, "HIS_ACCESS_DENIED")
+        editable = ("isActive",) if status_only else VENDOR_EDITABLE_FIELDS
+        changes = {key: args[key] for key in editable if key in args}
+        if status_only and int(args.get("vendorId") or 0) <= 0:
+            raise ValueError("A status change needs an existing vendorId.")
+        vendor_id = int(args.get("vendorId") or 0)
+        if vendor_id > 0:
+            current = next(iter(await self._vendor_rows(client, scope, vendor_id=vendor_id)), None)
+            if current is None or int(current.get("vendorId") or 0) != vendor_id:
+                raise ValueError(f"Vendor ID {vendor_id} was not found in Vendor Master.")
+            payload = {key: current.get(key) for key in _VENDOR_SAVE_FIELDS} | changes
+        else:
+            missing = [key for key in _VENDOR_REQUIRED_NEW if not str(changes.get(key) or "").strip()]
+            if missing:
+                raise ValueError(f"A new vendor needs: {', '.join(missing)}.")
+            payload = {key: None for key in _VENDOR_SAVE_FIELDS} | {
+                "vendorId": 0, "typeId": _MEDICAL_VENDOR_TYPE[0], "type": _MEDICAL_VENDOR_TYPE[1], "email": "",
+                "address": "", "mappingBranch": str(scope.branch_id), "isActive": 1} | changes
+        payload["isActive"] = 1 if _truthy(payload.get("isActive")) else 0
+        payload["email"] = payload.get("email") or ""
+        payload["address"] = payload.get("address") or ""
+        res = await self._post(client, "/Store/createUpdateVendorMaster", scope.token, json_body=payload)
+        return {"executed": res.get("result") is True, "hisResult": res}
+
     async def get_master_lookup(self, scope: ResolvedScope, *, kind: str, query: str = "") -> dict[str, Any]:
         async with self._client() as client:
             if kind == "pincode" and query.isdigit() and len(query) == 6:
@@ -1102,6 +1185,8 @@ class HisPlatformAdapter:
                     },
                 )
                 return {"executed": True, "hisResult": res}
+            if tool_name in ("create_update_vendor", "set_vendor_status"):
+                return await self._save_vendor(client, scope, args, status_only=tool_name == "set_vendor_status")
             if tool_name == "register_his_patient":
                 if "patient-registration" not in scope.authorized_routes:
                     raise HisAuthError(403, "HIS_ACCESS_DENIED")

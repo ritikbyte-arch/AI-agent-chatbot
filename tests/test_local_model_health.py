@@ -234,3 +234,18 @@ def test_probe_waits_its_turn_behind_user_requests():
         time.sleep(0.1)
         assert server.requests == []  # never competes with, or delays, a user's request
         application.state.model_queue.active = 0
+
+
+def test_probe_resends_the_cached_agent_prompt_so_it_keeps_the_prompt_cache():
+    """Live log 2026-12-10: the 12-token "Reply with OK." probe replaced the agent's ~5,000-token cached prompt on the
+    model's single slot, so the next question re-read all of it (21 s for 2,170 tokens)."""
+    server = LocalServer()
+    providers = manager(server)
+    messages = [{"role": "system", "content": "You are HIS AI."}, {"role": "user", "content": "."}]
+    tools = [{"type": "function", "function": {"name": "final_answer", "parameters": {"type": "object"}}}]
+    providers.set_probe_prompt(messages, tools)
+
+    asyncio.run(providers.probe_local())
+
+    sent = json.loads(server.requests[0].content)
+    assert sent["messages"] == messages and sent["tools"] == tools and sent["max_tokens"] == 1

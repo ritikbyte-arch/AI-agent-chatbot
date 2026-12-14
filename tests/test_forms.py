@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_agent_loop import ADMIN, FakeChatModel, app_with, chat
@@ -218,3 +219,21 @@ def test_a_name_word_fills_only_one_name_field():
     skipped = {"First Name": "Raj", "Middle Name": "__skipped__", "Last Name": "Raj"}
     dedupe_name_parts(skipped)
     assert skipped["Middle Name"] == "__skipped__"
+
+
+@pytest.mark.parametrize(("label", "field_type", "spoken", "value"), [
+    ("Contact Number", "tel", "880-880-5046.", "8808805046"),
+    ("Mobile Number", "tel", "98765 43210.", "9876543210"),
+    ("Pincode", "text", "221010.", "221010"),
+    ("Email", "email", "orders@rrb.in.", "orders@rrb.in"),
+])
+def test_a_spoken_value_with_the_sentence_full_stop_is_accepted(label, field_type, spoken, value):
+    """Voice test 2026-12-12: Whisper ends every transcript with "." ("to 880-880-5046."), which failed the check."""
+    from his_ai.guided_form import FormField, validate_answer
+    assert validate_answer(FormField(label, False, field_type, (), "", False), spoken)[0] == value
+
+
+def test_a_spoken_vendor_number_is_filled():
+    from his_ai.vendor_desk import _validated, parse_vendor_request
+    request = parse_vendor_request("Change the contact number of vendor RRB to 880-880-5046.")
+    assert _validated(request.field, request.value) == ("8808805046", "")

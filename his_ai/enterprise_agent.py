@@ -21,31 +21,69 @@ from . import guided_form, training
 from .agent_loop import (
     AGENT_MAX_MODEL_CALLS,
     FINAL_ANSWER,
-    HISTORY_TURNS,
     StreamGate,
     assistant_message,
     build_messages,
     execute_calls,
     final_from_call,
+    history_window,
     text_tool_calls,
     tool_definitions,
 )
+from .capabilities import asks_capabilities, capability_answer, screen_hints
+from .conversation_guard import (
+    is_repeated_noise,
+    noise_reply,
+    small_talk_reply,
+    unclear_reply,
+)
+from .field_glossary import meaning_answer
 from .his_adapter import ResolvedScope
+from .intent import (
+    INTENT_TIMEOUT_S,
+    Intent,
+    IntentUnavailable,
+    desk_commands,
+    extract_intent,
+    worth_understanding,
+)
 from .knowledge.catalog import Language
 from .knowledge.hybrid_rag import PlatformHybridRAG, SearchHit
 from .knowledge.workflow_catalog import WorkflowRelease
 from .mcp_tools import EnterpriseMcpRegistry, McpToolSpec
-from .memory import earlier_topics, memory_answer, parse_memory_command
+from .memory import current_task, earlier_topics, memory_answer, parse_memory_command
 from .model import (
     ChatModel,
     ChatTurn,
     ModelGateway,
     ToolArgsStreamingModel,
     ToolCall,
+    is_usage_limit,
     streams_tool_args,
 )
+from .model_queue import ModelBusy
+from .navigation import navigation_reply, navigation_target
 from .phi import redact_text
+from .po_desk import (
+    parse_po_request,
+    parse_po_source,
+    po_reply,
+    po_source_reply,
+    po_source_stated,
+)
+from .proactive_checks import ProactiveChecks
 from .screen_review import asks_screen_review, review_screen
+from .vendor_desk import (
+    VENDOR_ROUTE,
+    VendorDesk,
+    answers_vendor_question,
+    parse_named_vendor_edit,
+    parse_vendor_followup,
+    split_followup_changes,
+    split_vendor_changes,
+    vendor_just_shown,
+    vendors_text,
+)
 from .workflow_engine import (
     ROLE_WORKFLOW_RE,
     USER_EDIT_RE,
@@ -53,6 +91,7 @@ from .workflow_engine import (
     WorkflowOutcome,
     handle_interactive_workflow,
     normalize_his_typos,
+    resumes_cancelled_form,
     starts_guided_form,
 )
 from .workspace_store import WorkspaceStore
@@ -102,7 +141,10 @@ class EnterpriseState(TypedDict):
     choice_options: NotRequired[list[str]]
     model_calls: NotRequired[int]
     loop_status: NotRequired[Literal["continue", "error", "exhausted"]]
-    next_step: NotRequired[Literal["agent", "fallback"]]
+    model_limited: NotRequired[bool]  # the provider's usage limit, not a busy model
+    next_step: NotRequired[Literal["understand", "agent", "fallback"]]
+    # Set once the request was read into structured intent, so a desk command never goes through it again.
+    understood: NotRequired[bool]
 
 
 @dataclass(frozen=True)
@@ -326,6 +368,9 @@ _MAX_RESULT_LINES = 12
 
 def _readable_result(tool_name: str, data: Any) -> str:
     """Any other tool result as short text: values shown plainly, lists as counts (never a raw JSON dump)."""
+    if tool_name == "get_vendors" and isinstance(data, dict) and isinstance(data.get("vendors"), list):
+        # Vendors read as names and details, never "Vendors: 1 record(s)" (owner's chat 2026-12-11).
+        return vendors_text(data, hinglish=False)
     title = f"### Live HIS Result ({tool_name.replace('_', ' ')})"
     if not isinstance(data, dict):
         return f"{title}\n{str(data)[:400]}"
@@ -576,12 +621,9 @@ async def _try_deterministic_tool_call(
             and not (_FIELD_OR_RULE_QUESTION.search(q) and not re.search(r"\b(?:expir\w*|batch\w*|near\s*expiry)\b", q, re.IGNORECASE))
             and re.search(r"\b(?:medicine|pharmacy|expir\w*|batches|current stock|stock check)\b", q, re.IGNORECASE)
         ):
-            days_m = re.search(r"\b(\d{1,3})\s*(?:days?|din)\b", q, re.IGNORECASE)
             pharm_args: dict[str, Any] = {"search": ""}
-            if days_m:
-                pharm_args["expiring_within_days"] = int(days_m.group(1))
-            elif re.search(r"expir", q, re.IGNORECASE):
-                pharm_args["expiring_within_days"] = 90
+            if (window := expiry_window(q)) is not None:
+                pharm_args["expiring_within_days"] = window
             res = await ctx.mcp.execute_read_or_calc("get_pharmacy_stock_and_expiry", pharm_args, scope)
             executed.append({"tool": "get_pharmacy_stock_and_expiry", "arguments": pharm_args, "result": res})
         elif "get_ipd_beds_and_admissions" in tools and re.search(r"\b(?:bed|ward|ipd|admitted)\b", q, re.IGNORECASE):
@@ -648,6 +690,65 @@ async def guard_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]
         follow_ups = ["What do you remember about me?"] if command[0] != "recall" else []
         return _response(memory_answer(command, memories, changed=changed, hinglish=language == "hinglish"),
                          outcome="grounded", provider="memory", follow_ups=follow_ups)
+    hinglish = language == "hinglish"
+    in_form = bool(conv_id and ctx.store.get_workflow_state(conv_id, state["scope_key"]))
+    talk = None if in_form else small_talk_reply(state["question"], hinglish=hinglish)
+    if talk is not None:
+        # "Thank you." got a Write Off Generation SOP from the knowledge search (owner's chat 2026-12-11).
+        return _response(talk[0], outcome="grounded", provider="small_talk", follow_ups=talk[1])
+    if not in_form and asks_capabilities(state["question"]):
+        # "What can you do?" is answered from the role's menu and the capability registry, never guessed.
+        screens = {route: page.title for route, page in scope.authorized_routes.items()}
+        data_titles = [s.title for s in ctx.mcp.permitted_tools(scope) if s.kind in _INTENT_TOOL_KINDS]
+        cap_text, cap_follow = capability_answer(screens, data_titles, state.get("current_route"), hinglish=hinglish)
+        return _response(cap_text, outcome="grounded", provider="capabilities", follow_ups=cap_follow)
+    if is_repeated_noise(state["question"]):
+        # "OPD, OPD, OPD ...": the microphone repeating noise is not a request for the dashboard.
+        return _response(noise_reply(state["question"], hinglish=hinglish), outcome="grounded", provider="guard")
+    if conv_id and resumes_cancelled_form(state["question"],
+                                          ctx.store.cancelled_workflow_route(conv_id, state["scope_key"]),
+                                          state.get("current_route"), state.get("ui_context")):
+        ctx.store.resume_workflow_state(conv_id, state["scope_key"])
+    vendor_shown = vendor_just_shown(state.get("history")) is not None
+    several = (split_vendor_changes(state["question"])
+               or (split_followup_changes(state["question"]) if vendor_shown else None)) if (
+        not state.get("understood") and (vendor_shown or state["current_route"] == VENDOR_ROUTE)) else None
+    if several:
+        # "update rrb email to a@b.in and credit days to 30": each change through the vendor desk, one screen edit.
+        replies = [await guard_node(cast(EnterpriseState, {**state, "question": c, "understood": True}), runtime)
+                   for c in several]
+        if all(r.get("done") for r in replies):
+            return _merge_fills(replies[0], replies[1:])
+    if (vendor_shown and (
+            parse_vendor_followup(state["question"]) is not None
+            or answers_vendor_question(state["question"], state.get("history")) is not None)) or (
+            (vendor_shown or state["current_route"] == VENDOR_ROUTE)
+            and parse_named_vendor_edit(state["question"]) is not None):
+        # "change contact no to ..." right after a vendor was shown is about that vendor, not a User Master edit
+        # (owner's chat 2026-12-11: the user workflow took it and answered "couldn't find user `that user`").
+        vendor = await VendorDesk(ctx.mcp, ctx.store).handle(
+            state["question"], scope=scope, scope_key=state["scope_key"], hinglish=language == "hinglish",
+            history=state.get("history"), current_route=state["current_route"])
+        if vendor is not None:
+            return _response(vendor.pop("answer"), **vendor)
+    po_source = parse_po_source(state["question"])
+    if po_source is not None:
+        # "check low stock and prepare a PO": the screen's own ROL / PR buttons pick the items (Phase 4).
+        po = po_source_reply(po_source[0], po_source[1], scope, hinglish=language == "hinglish")
+        return _response(po.pop("answer"), **po)
+    po_request = parse_po_request(state["question"])
+    if po_request is not None:
+        # "create PO for vendor rrb: paracetamol 100": rows typed into the screen in code; the user presses Save.
+        po = po_reply(po_request, scope, hinglish=language == "hinglish")
+        return _response(po.pop("answer"), **po)
+    targets = navigation_target(state["question"], scope.authorized_routes)
+    if targets:
+        # "Open Patient Registration": the user's menu answers it in code; only their own screens can match. Before the
+        # guided workflows: "open User Master" is not "create a user" (voice test 2026-12-12).
+        nav = navigation_reply(targets, scope.authorized_routes, hinglish=language == "hinglish")
+        return _response(nav.answer, outcome="grounded", provider="navigation",
+                         follow_ups=nav.follow_ups, ui_actions=nav.ui_actions,
+                         suggested_routes=targets)
     run_legacy = (
         ctx.legacy_workflows
         or bool(conv_id and ctx.store.get_workflow_state(conv_id, state["scope_key"]))
@@ -668,6 +769,7 @@ async def guard_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]
         intent=str(state.get("intent") or "knowledge"),
         rag=ctx.rag,
         current_route=state.get("current_route"),
+        vendor_context=vendor_shown,
     )
     if wf.handled:
         if wf.outcome == "denied":
@@ -679,6 +781,20 @@ async def guard_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]
             ui_actions=wf.ui_actions or [], task_state=wf.task_state, suggested_routes=wf.suggested_routes or [],
         )
 
+
+    vendor = await VendorDesk(ctx.mcp, ctx.store).handle(state["question"], scope=scope, scope_key=state["scope_key"],
+                                                          hinglish=language == "hinglish",
+                                                          history=state.get("history"),
+                                                          current_route=state["current_route"])
+    if vendor is not None:
+        # List / view / edit / (de)activate a vendor in code: a lookup and a short reply, not a 45-120 s model loop.
+        return _response(vendor.pop("answer"), **vendor)
+
+    explained = meaning_answer(state["question"], language)
+    if explained is not None:
+        # "What is drug licence?": a reviewed meaning at once, not a 20 s model answer that may guess.
+        return _response(explained, outcome="grounded", provider="glossary")
+
     if looks_like_keyboard_mash(state["question"], ctx.rag):
         # Nothing to look up: asking again is instant, a model loop over it took 73 s (QA 2026-12-09).
         rephrase = ("Mujhe yeh samajh nahi aaya. Kya aap dobara likh sakte hain? Jaise screen, kaam ya record ka naam."
@@ -687,6 +803,17 @@ async def guard_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]
         return _response(rephrase, outcome="grounded", provider="guard",
                          follow_ups=["What can you help me with?", "Which screens can I open?",
                                      "Give me today's dashboard summary"])
+
+    # With a model that can read intent, "medicines going to expire soon" is understood first; the "did you mean"
+    # reply is only for what it could not read (understand_node).
+    can_understand = (ctx.chat_model is not None and getattr(ctx.chat_model, "supports_json", False)
+                      and not state.get("understood") and worth_understanding(state["question"]))
+    unclear = None if can_understand else unclear_reply(state["question"], scope.authorized_routes,
+                                                        hinglish=language == "hinglish")
+    if unclear is not None:
+        # "Vendor may be around here.": a screen but no task. Asking beats a guessed task (owner's chat 2026-12-11).
+        return _response(unclear[0], outcome="grounded", provider="guard", follow_ups=unclear[1],
+                         suggested_routes=unclear[2])
 
     gst = _gst_on_amount(state["question"])
     if gst and "calculate_his_values" in {t.name for t in ctx.mcp.permitted_tools(scope)}:
@@ -746,8 +873,148 @@ async def guard_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]
         )
         return _response(msg, outcome="denied", provider="rbac_policy",
                          follow_ups=["Why don't I have access to this screen?", "Which screens can I open?"])
-    return {"done": False, "tool_results": [], "approval_preview": None, "model_calls": 0,
-            "next_step": "agent" if ctx.chat_model is not None else "fallback"}
+    if ctx.chat_model is None:
+        next_step = "fallback"
+    elif can_understand:
+        next_step = "understand"
+    else:
+        next_step = "agent"
+    return {"done": False, "tool_results": [], "approval_preview": None, "model_calls": 0, "next_step": next_step}
+
+
+_INTENT_TOOL_KINDS = ("read", "diagnostic")
+
+
+def _tool_summary(spec: McpToolSpec) -> str:
+    first = re.split(r"(?<=[.!?])\s", spec.description.strip(), maxsplit=1)[0]
+    return f"{spec.title}. {first}"[:160]
+
+
+def _merge_fills(first: dict[str, Any], others: list[dict[str, Any]]) -> dict[str, Any]:
+    """One screen edit with several changes: the later desk replies' values join the first reply's fill."""
+    fills = [a for a in first.get("ui_actions") or [] if a.get("type") == "fill_fields"]
+    if not fills:
+        return first
+    refused: list[str] = []
+    for other in others:
+        other_fills = [a for a in other.get("ui_actions") or [] if a.get("type") == "fill_fields"]
+        for action in other_fills:
+            fills[-1]["fields"] = dict(fills[-1].get("fields") or {}) | dict(action.get("fields") or {})
+        if not other_fills and other.get("answer_text"):
+            refused.append(str(other["answer_text"]))  # e.g. an invalid phone: say why it was not filled
+    labels = ", ".join(f"**{k}**" for k in fills[-1]["fields"])
+    extra = "".join(f"\n\n{text}" for text in refused)
+    first["answer_text"] = f"{first.get('answer_text', '')}\n\nFilled on screen: {labels}.{extra}".strip()
+    return first
+
+
+DEFAULT_EXPIRY_WINDOW_DAYS = 90  # "expiring soon" with no number
+MAX_EXPIRY_WINDOW_DAYS = 730  # get_pharmacy_stock_and_expiry's schema maximum
+_EXPIRY_SPAN_RE = re.compile(
+    r"\b(\d{1,3})\s*(days?|din|weeks?|hafte|haftay|months?|mahine|mahina|years?|saal)\b", re.IGNORECASE)
+_EXPIRY_UNIT_DAYS = {"d": 1, "w": 7, "h": 7, "m": 30, "y": 365, "s": 365}
+
+
+def expiry_window(question: str) -> int | None:
+    """Days ahead to look for expiring batches: the number the user said ("in 3 weeks" = 21), else 90 when they ask
+    about expiry, else None (a plain stock question shows every batch)."""
+    span = _EXPIRY_SPAN_RE.search(question)
+    if span:
+        unit = span.group(2).casefold()
+        days = int(span.group(1)) * (1 if unit.startswith("din") else _EXPIRY_UNIT_DAYS[unit[0]])
+        return max(1, min(days, MAX_EXPIRY_WINDOW_DAYS))
+    if re.search(r"expir", question, re.IGNORECASE):
+        return DEFAULT_EXPIRY_WINDOW_DAYS
+    return None
+
+
+async def _answer_live_data(state: EnterpriseState, ctx: EnterpriseRuntime, intent: Intent) -> dict[str, Any] | None:
+    """Run the read tools the request named and answer from HIS data in code; None if none of them worked."""
+    scope = state["scope"]
+    results: list[dict[str, Any]] = []
+    for name in intent.tools:
+        spec = ctx.mcp.get_spec(name)
+        if spec is None or spec.kind not in _INTENT_TOOL_KINDS or not ctx.mcp.is_permitted(spec, scope):
+            continue
+        props = (spec.input_schema or {}).get("properties") or {}
+        args: dict[str, Any] = {}
+        days_key = next((k for k in props if "days" in k), None)
+        # The window is the user's own number (or the expiry default), never one the model filled in: the local
+        # model put 30 for "expiring soon" and 7 for "show medicine stock" (live 2026-12-12), hiding batches.
+        if days_key and (window := expiry_window(state["question"])) is not None:
+            args[days_key] = window
+        if name == "check_my_access":
+            args = {"feature_name": state["question"][:80]}
+        ctx.emit({"type": "tool", "name": spec.name, "title": spec.title})
+        res = await ctx.mcp.execute_read_or_calc(name, args, scope)
+        if res.get("ok"):
+            results.append({"tool": name, "arguments": args, "result": res})
+    if not results:
+        return None
+    return _deterministic_answer(state, results, None, "intent")
+
+
+async def understand_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]) -> dict[str, Any]:
+    """Read the request into structured intent (one short model call) and let code act on it.
+
+    Desk intents become the plain commands the vendor / PO / navigation / form desks already parse, so their
+    validation, RBAC and "the user presses Save" rules apply unchanged. Anything else continues to the agent.
+    """
+    ctx = runtime.context
+    scope = state["scope"]
+    model = ctx.chat_model
+    to_agent: dict[str, Any] = {"understood": True, "next_step": "agent"}
+    if model is None:
+        return to_agent
+    screens = {route: page.title for route, page in scope.authorized_routes.items()}
+    tools = {s.name: _tool_summary(s) for s in ctx.mcp.permitted_tools(scope) if s.kind in _INTENT_TOOL_KINDS}
+    ctx.emit({"type": "status", "stage": "thinking"})
+    try:
+        intent = await extract_intent(cast(Any, model), state["question"], screens=screens, tools=tools,
+                                      hints=screen_hints(screens),
+                                      current_task=current_task(list(state.get("history") or [])),
+                                      current_screen=state.get("current_route"),
+                                      # RequestModel limits generation itself, after the queue (native_workspace).
+                                      timeout=None if hasattr(model, "queue") else INTENT_TIMEOUT_S)
+    except IntentUnavailable as exc:
+        # The model is busy or down: asking the agent would wait for the same model again, and the guide fallback
+        # answered "correct the postal code of rrb" with an IPD Billing SOP (live 2026-12-12). The chat endpoint turns
+        # ModelBusy into WORKSPACE_MODEL_BUSY: the panel says "HIS AI is busy" and keeps the question for a retry.
+        raise ModelBusy from exc
+    hinglish = state["language"] == "hinglish"
+    if intent is None or intent.intent == "unclear":
+        unclear = unclear_reply(state["question"], scope.authorized_routes, hinglish=hinglish)
+        if unclear is not None:
+            return _response(unclear[0], outcome="grounded", provider="guard", follow_ups=unclear[1],
+                             suggested_routes=unclear[2]) | to_agent
+        return to_agent
+    if intent.intent == "navigate" and intent.screen:
+        # Opened directly: re-sending "open User Master" let the guided user workflow read it as "create a user"
+        # (live 2026-12-12 on Groq). extract_intent already limited the screen to the user's own menu.
+        nav = navigation_reply([intent.screen], scope.authorized_routes, hinglish=hinglish)
+        return _response(nav.answer, outcome="grounded", provider="navigation", follow_ups=nav.follow_ups,
+                         ui_actions=nav.ui_actions, suggested_routes=[intent.screen]) | to_agent
+    if intent.intent == "training" and intent.screen:
+        title = screens[intent.screen]
+        text = (f"**{title}** ki training shuru kar rahi hoon." if hinglish else f"Starting the **{title}** training.")
+        return _response(text, outcome="grounded", provider="intent", training_route=intent.screen) | to_agent
+    if intent.intent == "live_data" and intent.tools:
+        answered = await _answer_live_data(state, ctx, intent)
+        if answered is not None:
+            return answered | to_agent
+        return to_agent
+    if intent.source and not po_source_stated(state["question"], intent.source):
+        intent = intent.model_copy(update={"source": None})  # a screen button press needs the user's own words
+    commands = desk_commands(intent, screens)
+    if not commands:
+        return to_agent
+    replies: list[dict[str, Any]] = []
+    for command in commands:
+        reply = await guard_node(cast(EnterpriseState, {**state, "question": command, "understood": True}), runtime)
+        if not reply.get("done"):
+            return to_agent
+        replies.append(reply)
+    return _merge_fills(replies[0], replies[1:]) | to_agent
 
 
 async def agent_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]) -> dict[str, Any]:
@@ -773,7 +1040,8 @@ async def agent_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]
             hits=state.get("rag_hits") or [],
             scope=scope,
             memories=[m["text"] for m in ctx.store.list_memory(state["scope_key"])],
-            earlier=earlier_topics(state.get("history", []), keep_last=HISTORY_TURNS),
+            earlier=earlier_topics(state.get("history", []),
+                                   keep_last=len(history_window(state.get("history", [])))),
         )
     specs = ctx.mcp.permitted_tools(scope)
     tool_names = {s.name for s in specs} | {FINAL_ANSWER}
@@ -797,7 +1065,7 @@ async def agent_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]
                     type(exc).__name__, status_code)
         if gate.sent or gate.answer_sent:
             ctx.emit({"type": "reset"})
-        return {"loop_status": "error", "model_calls": calls_made + 1}
+        return {"loop_status": "error", "model_calls": calls_made + 1, "model_limited": is_usage_limit(exc)}
     if not turn.tool_calls and turn.content:
         written = text_tool_calls(turn.content, tool_names)
         if written:  # the model wrote its tool call as text; run it like a native call
@@ -835,7 +1103,7 @@ async def tools_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]
         answer = (f"### Confirmation Required\n{preview['summary']}\n\n"
                   "Review the details below and click **Confirm & Execute** to run this operation in HIS.")
         return _finalize_response(answer_text=answer, hits=state.get("rag_hits") or [], tool_results=tool_results,
-                                  current_route=state.get("current_route") or "",
+                                  current_route=state.get("current_route") or "", question=state["question"],
                                   approval_preview=preview, scope=state["scope"], language=state["language"],
                                   provider_used=ctx.provider_label) | {"done": True, "pending_calls": (),
                                                               "ui_actions": step.ui_actions}
@@ -848,7 +1116,10 @@ async def tools_node(state: EnterpriseState, runtime: Runtime[EnterpriseRuntime]
 _CHANGE_CLAIM_RE = re.compile(
     r"\b(?:successfully\s+(?:saved|created|added|updated|registered|deleted)|"
     r"(?:has|have)\s+been\s+(?:successfully\s+)?(?:saved|created|added|updated|registered|deleted)|"
-    r"(?:saved|created|added|updated)\s+successfully|save\s+ho\s+gaya|add\s+ho\s+gaya)\b",
+    r"(?:saved|created|added|updated)\s+successfully|save\s+ho\s+gaya|add\s+ho\s+gaya|"
+    # "The vendor is now saved in the system" (owner's vendor chat 2026-12-10)
+    r"(?:is|are|was|were|has|have)\s+(?:been\s+)?now\s+(?:saved|created|added|updated|registered)|"
+    r"now\s+(?:saved|created|added|registered)\s+(?:in|to)\s+(?:the\s+)?(?:system|his))\b",
     re.IGNORECASE,
 )
 
@@ -870,7 +1141,7 @@ def _final(state: EnterpriseState, answer: str, follow_ups: list[str], ui_action
     if state.get("choice_options"):
         follow_ups = list(dict.fromkeys(state["choice_options"]))[:6]
     resp = _finalize_response(answer_text=answer, hits=state.get("rag_hits") or [],
-                              current_route=state.get("current_route") or "",
+                              current_route=state.get("current_route") or "", question=state["question"],
                               tool_results=list(state.get("tool_results") or []), approval_preview=None,
                               scope=state["scope"], language=state["language"], provider_used=provider,
                               follow_ups=follow_ups)
@@ -890,6 +1161,29 @@ async def fallback_node(state: EnterpriseState, runtime: Runtime[EnterpriseRunti
     else:
         provider = "local_rag_fallback" if status == "error" else ctx.provider_label
     lead = ""
+    hinglish = state["language"] == "hinglish"
+    if status == "error" and not tool_results and approval_preview is None:
+        # The model is busy or down. An action request gets a plain "busy" reply, never loosely matched guide text
+        # (live 2026-12-12: "correct the postal code of rrb" got an IPD Billing SOP); a how-to question may get the
+        # single closest guide section, labelled as such.
+        busy = ("AI model abhi jawab nahi de pa raha (busy ya band), isliye main yeh request abhi nahi kar paayi. "
+                "Thodi der mein dobara bhejein." if hinglish else
+                "The AI model is busy or not answering right now, so I couldn't work on this request. "
+                "Please send it again in a moment.")
+        if state.get("model_limited"):
+            # Live 2026-12-12: Groq's daily token allowance was used up and the panel kept saying "busy".
+            busy = ("AI provider ki usage limit abhi poori ho gayi hai, isliye main yeh request nahi kar paayi. Baad "
+                    "mein koshish karein, ya administrator se HIS AI Administration > AI Model mein model badalne ko "
+                    "kahein." if hinglish else
+                    "The AI provider's usage limit is used up for now, so I couldn't work on this request. Try again "
+                    "later, or ask your administrator to switch the model in HIS AI Administration > AI Model.")
+        hits = state.get("rag_hits") or []
+        if worth_understanding(state["question"]) or not hits:
+            return _response(busy, outcome="unavailable", provider=provider, follow_ups=[])
+        top = hits[0].chunk
+        guide = "Tab tak sabse milta-julta guide section:" if hinglish else "Meanwhile, the closest guide section:"
+        return _response(f"{busy}\n\n{guide}\n\n### {top.title}\n{top.text}", outcome="unavailable",
+                         provider=provider, follow_ups=[])
     if status == "exhausted":
         # The model used every step without answering: say so plainly instead of presenting side lookups as the answer.
         lead = ("Main is sawaal ka pakka jawab nahi nikaal paaya. Kripya thoda aur detail ke saath dobara poochein."
@@ -937,7 +1231,7 @@ def _deterministic_answer(state: EnterpriseState, tool_results: list[dict[str, A
             else "I couldn't find an exact match in your authorized HIS scope. Try naming the screen, field, calculation, or live metric you need."
         )
     return _finalize_response(
-        current_route=state.get("current_route") or "",
+        current_route=state.get("current_route") or "", question=state["question"],
         answer_text="\n\n".join(sections),
         hits=hits,
         tool_results=tool_results,
@@ -950,6 +1244,10 @@ def _deterministic_answer(state: EnterpriseState, tool_results: list[dict[str, A
 
 def _after_guard(state: EnterpriseState) -> str:
     return END if state.get("done") else state.get("next_step", "fallback")
+
+
+def _after_understand(state: EnterpriseState) -> str:
+    return END if state.get("done") else "agent"
 
 
 def _after_agent(state: EnterpriseState) -> str:
@@ -1039,9 +1337,33 @@ def has_live_data(tool_results: list[dict[str, Any]]) -> bool:
     )
 
 
-def relevant_hits(hits: list[SearchHit], *, live_data: bool, current_route: str = "") -> list[SearchHit]:
+_TITLE_FILLER = frozenset({"master", "screen", "process", "guide", "step", "support", "sop", "sample", "practice",
+                           "form", "and", "the", "details", "entry"})
+_STEM = 5
+
+
+def _stems(text: str) -> set[str]:
+    return {w[:_STEM] for w in re.findall(r"[a-z]{3,}", text.casefold())}
+
+
+def _named_in(hit: SearchHit, mentioned_stems: set[str]) -> bool:
+    """True when the question or answer uses a word of the guide's own screen title (or route)."""
+    title = f"{hit.chunk.title} {hit.chunk.route.replace('-', ' ')}"
+    own = {s for s in _stems(title) if s not in _TITLE_FILLER}
+    return bool(own & mentioned_stems)
+
+
+def relevant_hits(hits: list[SearchHit], *, live_data: bool, current_route: str = "",
+                  mentioned: str = "") -> list[SearchHit]:
+    """The guides worth linking. ``mentioned`` (question + answer) keeps only guides about what was talked about:
+    owner's chat 2026-12-10 linked Micro Report Master and Branch Settings under a vendor-form "yes"."""
     if not hits:
         return []
+    if mentioned:
+        stems = _stems(mentioned)
+        hits = [h for h in hits if h.chunk.route == "global" or _named_in(h, stems)]
+        if not hits:
+            return []
     # Links follow the final ranking (which includes screen hints), and each needs enough evidence in its own text.
     # Live test 2026-12-08: choosing by text evidence alone linked Patient Advance for "paisa wapas" (refund).
     top = hits[0].score
@@ -1055,6 +1377,7 @@ def relevant_hits(hits: list[SearchHit], *, live_data: bool, current_route: str 
 def _finalize_response(
     *,
     current_route: str = "",
+    question: str = "",
     answer_text: str,
     hits: list[SearchHit],
     tool_results: list[dict[str, Any]],
@@ -1065,7 +1388,8 @@ def _finalize_response(
     follow_ups: list[str] | None = None,
 ) -> dict[str, Any]:
     answer_text = _humanize_answer(answer_text)
-    hits = relevant_hits(hits, live_data=has_live_data(tool_results), current_route=current_route)
+    hits = relevant_hits(hits, live_data=has_live_data(tool_results), current_route=current_route,
+                         mentioned=f"{question} {answer_text}" if question else "")
     citations = [
         {
             "title": h.chunk.title,
@@ -1102,21 +1426,26 @@ async def build_proactive_brief(
     mcp: EnterpriseMcpRegistry,
     current_route: str | None,
     language: Language,
+    checks_cache: ProactiveChecks | None = None,
+    cache_key: str | None = None,
 ) -> dict[str, Any]:
-    """Generate AWS-Console-Q-style live operational alerts and context-specific starter actions."""
+    """Generate AWS-Console-Q-style live operational alerts and context-specific starter actions.
+
+    With ``checks_cache`` the live checks are cached per ``cache_key`` (the user's scope partition), time-boxed and
+    run at most two at a time, so opening the panel never floods HIS (see ``proactive_checks``).
+    """
     permitted = {t.name for t in mcp.permitted_tools(scope)}
-    checks: list[tuple[str, dict[str, Any]]] = []
-    if "get_dashboard_summary" in permitted:
-        checks.append(("get_dashboard_summary", {}))
-    if "get_pharmacy_stock_and_expiry" in permitted:
-        checks.append(("get_pharmacy_stock_and_expiry", {"search": "", "expiring_within_days": 60}))
-    if "get_ipd_beds_and_admissions" in permitted:
-        checks.append(("get_ipd_beds_and_admissions", {}))
-    if "get_billing_and_dues" in permitted:
-        checks.append(("get_billing_and_dues", {}))
+    # Fastest first: the stock-expiry check fans out to five item searches plus a batch lookup (about 28 s).
+    order: tuple[tuple[str, dict[str, Any]], ...] = (
+        ("get_dashboard_summary", {}), ("get_billing_and_dues", {}), ("get_ipd_beds_and_admissions", {}),
+        ("get_pharmacy_stock_and_expiry", {"search": "", "expiring_within_days": 60}))
+    checks: list[tuple[str, dict[str, Any]]] = [(name, args) for name, args in order if name in permitted]
 
     results: dict[str, dict[str, Any]] = {}
-    if checks:
+    if checks and checks_cache is not None and cache_key:
+        results = await checks_cache.results(
+            cache_key, checks, lambda name, args: mcp.execute_read_or_calc(name, args, scope))
+    elif checks:
         raw = await asyncio.gather(
             *(mcp.execute_read_or_calc(name, args, scope) for name, args in checks),
             return_exceptions=True,
@@ -1283,13 +1612,15 @@ ENTERPRISE_GRAPH = (
     .add_node("route", route_node)
     .add_node("retrieve", retrieve_node)
     .add_node("guard", guard_node)
+    .add_node("understand", understand_node)
     .add_node("agent", agent_node)
     .add_node("tools", tools_node)
     .add_node("fallback", fallback_node)
     .add_edge(START, "route")
     .add_edge("route", "retrieve")
     .add_edge("retrieve", "guard")
-    .add_conditional_edges("guard", _after_guard, ["agent", "fallback", END])
+    .add_conditional_edges("guard", _after_guard, ["understand", "agent", "fallback", END])
+    .add_conditional_edges("understand", _after_understand, ["agent", END])
     .add_conditional_edges("agent", _after_agent, ["tools", "fallback", END])
     .add_conditional_edges("tools", _after_tools, ["agent", END])
     .add_edge("fallback", END)

@@ -18,7 +18,11 @@ _REVIEW = re.compile(
     r"\b(?:review|check|verify|validate)\b.{0,30}\b(?:form|screen|entries|entry|fields|inputs)\b"
     r"|\bwhy\b.{0,12}\b(?:can'?t|cannot|can not|won'?t|doesn'?t|isn'?t|not)\b.{0,20}\bsav(?:e|ed|ing)\b"
     r"|\bsave\s+(?:nahi|nhi|na)\b"
-    r"|\bwhat(?:'s| is)?\s+(?:missing|wrong)\b"
+    # "what is remaining on my screen", "which fields are left" (owner's vendor chat 2026-12-10). Not "pending":
+    # "what is pending in approvals" asks for data.
+    r"|\bwhat(?:'s| is)?\s+(?:missing|wrong|remaining|left)\b"
+    r"|\bwhich\s+(?:fields?|details?)\s+(?:are\s+|is\s+)?(?:left|remaining|missing|empty)\b"
+    r"|\b(?:remaining|missing|empty)\s+(?:fields?|details?)\s+(?:on|in)\s+(?:my|the|this)\s+(?:screen|form)\b"
     r"|\bkya\s+(?:galat|missing|baaki|baki|chhut)\b|\bgalti\b",
     re.IGNORECASE,
 )

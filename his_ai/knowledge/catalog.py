@@ -21,6 +21,9 @@ ScreenRoute = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]+(?:/[a-z0-9-
 FixtureLabel = Annotated[str, StringConstraints(pattern=r"^fixture-[a-z0-9][a-z0-9-]{0,63}$")]
 TenantLabel = Annotated[str, StringConstraints(pattern=r"^synthetic-[a-z0-9][a-z0-9-]{0,63}$")]
 Language = Literal["en", "hinglish"]
+# What the chat API accepts. "hi" (Hindi, Devanagari) is translated at the API edge (his_ai/translation.py); the agent
+# itself always runs in a Language above.
+ChatLanguage = Literal["en", "hinglish", "hi"]
 DIGEST = re.compile(r"[a-f0-9]{64}\Z")
 MAX_RELEASE_BYTES = 1_048_576
 

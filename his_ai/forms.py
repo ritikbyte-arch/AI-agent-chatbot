@@ -24,12 +24,16 @@ class FormSpec:
     # Read tools that must succeed in the same request before a preview (fresh duplicate or existence checks).
     prechecks: tuple[str, ...] = ()
     guidance: str = ""
+    # False when the screen's form only adds records: filling it for an edit would let Save create a duplicate.
+    fill_screen: bool = True
 
     def screen_actions(self, arguments: dict[str, Any], authorized_routes: set[str]) -> list[dict[str, Any]]:
         renamed = dict(self.screen_fields)
         fields = {renamed.get(key, key): str(value) for key, value in arguments.items()
                   if value not in (None, "") and "password" not in key.casefold()}
         actions: list[dict[str, Any]] = [{"type": "navigate", "route": self.route, "title": self.screen_title}]
+        if not self.fill_screen:
+            return sanitize_ui_actions(actions, authorized_routes)
         if self.open_button:
             actions.append({"type": "click_button", "label": self.open_button})
         actions.append({"type": "fill_fields", "fields": fields})
@@ -71,6 +75,16 @@ FORMS: dict[str, FormSpec] = {spec.tool: spec for spec in (
         tool="assign_user_role_and_access", route="user-authorization", screen_title="User Authorization",
         prechecks=("list_roles_and_users",),
         guidance="Resolve the exact user and role IDs with list_roles_and_users before proposing.",
+    ),
+    FormSpec(
+        tool="create_update_vendor", route="vendor-master", screen_title="Medical Vendor Master",
+        prechecks=("get_vendors",), fill_screen=False,
+        guidance="Call get_vendors first.",
+    ),
+    FormSpec(
+        tool="set_vendor_status", route="vendor-master", screen_title="Medical Vendor Master",
+        prechecks=("get_vendors",), fill_screen=False,
+        guidance="Call get_vendors first.",
     ),
 )}
 

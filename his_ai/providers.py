@@ -22,7 +22,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from cryptography.exceptions import InvalidTag
@@ -35,12 +35,16 @@ from .model import GEMINI_OPENAI_BASE_URL, OpenAIChatModel
 from .workspace_store import WorkspaceStore
 
 OPENAI_BASE_URL = "https://api.openai.com/v1"
+# Groq's OpenAI-compatible API (owner request 2026-12-11).
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 ACTIVE_SETTING = "active_provider"
 API_KEY_RE = re.compile(r"[\x21-\x7e]{16,512}")
 MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
 MAX_LISTED_MODELS = 100
 # Model families that cannot chat (embeddings, images, speech, moderation...).
-_NOT_CHAT = re.compile(r"embed|tts|whisper|dall-e|imagen|image|audio|realtime|transcribe|moderation|aqa|search|veo")
+# Groq also lists prompt-guard / safeguard classifiers and Orpheus voices.
+_NOT_CHAT = re.compile(r"embed|tts|whisper|dall-e|imagen|image|audio|realtime|transcribe|moderation|aqa|search|veo|"
+                       r"guard|orpheus|playai")
 # A healthy local model writes one token in well under a second; the extra time covers the llama.cpp router loading a
 # model on first use. How long a probe or real-chat result is trusted before the next probe may run.
 DEFAULT_PROBE_TIMEOUT = 20.0
@@ -63,6 +67,8 @@ PROVIDERS: dict[str, ProviderInfo] = {p.id: p for p in (
     ProviderInfo("gemini", "Google Gemini", external=True, needs_key=True, default_model="gemini-3.5-flash-lite"),
     ProviderInfo("openai", "OpenAI (ChatGPT)", external=True, needs_key=True, default_model=None),
     ProviderInfo("anthropic", "Anthropic Claude", external=True, needs_key=True, default_model="claude-sonnet-5-5"),
+    ProviderInfo("groq", "Groq (fast cloud: GPT-OSS, Llama, Qwen)", external=True, needs_key=True,
+                 default_model="openai/gpt-oss-120b"),
 )}
 
 
@@ -194,6 +200,7 @@ class ProviderManager:
         self.probe_interval = probe_interval
         self.local_health = GenerationHealth(clock)
         self._probe_lock = asyncio.Lock()
+        self._probe_prompt: tuple[list[dict[str, Any]], list[dict[str, Any]]] | None = None
 
     # ---------------- local model health ----------------
 
@@ -217,17 +224,31 @@ class ProviderManager:
             if not self.local_health.fresh(self.probe_interval):
                 try:
                     # wait_for bounds the whole exchange; httpx timeouts alone restart on every byte received.
-                    await asyncio.wait_for(self._generate_one_token(self.local_base_url), self.probe_timeout)
+                    # The cached-prefix probe may have to re-read the prefix if the server restarted: allow for it.
+                    limit = self.probe_timeout * (3 if self._probe_prompt else 1)
+                    await asyncio.wait_for(self._generate_one_token(self.local_base_url), limit)
                 except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError) as exc:
                     self.local_health.record(False, error_code(exc), "probe")
                 else:
                     self.local_health.record(True, None, "probe")
         return self.local_health.snapshot()
 
+    def set_probe_prompt(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> None:
+        """The agent prompt prefix last read into the model's cache. The probe resends it, so checking the model keeps
+        that cache instead of replacing it: llama.cpp has one slot here, and a different short prompt evicted the
+        agent's ~5,000 cached tokens, costing 20-50 s on the next question (live log 2026-12-10)."""
+        self._probe_prompt = (messages, tools)
+
     async def _generate_one_token(self, base_url: str) -> None:
         model = self._model_name("local", self.store.load_ai_providers().get("local")) or self.local_model
-        request = {"model": model, "messages": [{"role": "user", "content": "Reply with OK."}], "max_tokens": 1,
-                   "temperature": 0, "stream": False, "chat_template_kwargs": {"enable_thinking": False}}
+        request: dict[str, Any] = {"model": model, "messages": [{"role": "user", "content": "Reply with OK."}],
+                                   "max_tokens": 1, "temperature": 0, "stream": False,
+                                   "chat_template_kwargs": {"enable_thinking": False}}
+        cached = self._probe_prompt
+        if cached:
+            request["messages"] = cached[0]
+            if cached[1]:
+                request.update(tools=cached[1], tool_choice="auto")
         headers = {"Authorization": f"Bearer {self.local_api_key}"} if self.local_api_key else {}
         async with httpx.AsyncClient(transport=self.transport, trust_env=False, follow_redirects=False,
                                      timeout=self.probe_timeout) as client:
@@ -277,6 +298,13 @@ class ProviderManager:
                                    send_temperature=False, transport=self.transport)
         if provider == "anthropic":
             return AnthropicChatModel(api_key, model, timeout=self.timeout, transport=self.transport)
+        if provider == "groq":
+            # No llama.cpp chat_template_kwargs: Groq rejects unknown request fields.
+            # gpt-oss used its whole answer budget thinking (live 2026-12-12); Groq's reasoning_effort shortens it.
+            effort: Literal["low"] | None = "low" if "gpt-oss" in model.lower() else None
+            return OpenAIChatModel(GROQ_BASE_URL, model, api_key=api_key, timeout=self.timeout,
+                                   disable_thinking=False, external=True, transport=self.transport,
+                                   reasoning_effort=effort)
         raise ProviderError(400, "UNKNOWN_PROVIDER")
 
     # ---------------- the model that answers ----------------
@@ -402,7 +430,8 @@ class ProviderManager:
             else:
                 if not api_key:
                     raise ProviderError(409, "API_KEY_REQUIRED")
-                base, key = (GEMINI_OPENAI_BASE_URL if provider == "gemini" else OPENAI_BASE_URL), api_key
+                base = {"gemini": GEMINI_OPENAI_BASE_URL, "groq": GROQ_BASE_URL}.get(provider, OPENAI_BASE_URL)
+                key = api_key
             headers = {"Authorization": f"Bearer {key}"} if key else {}
             async with httpx.AsyncClient(transport=self.transport, trust_env=False, follow_redirects=False,
                                          timeout=min(self.timeout, 20)) as client:

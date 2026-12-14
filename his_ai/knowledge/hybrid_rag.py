@@ -8,6 +8,7 @@ import math
 import os
 import re
 import sqlite3
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -100,6 +101,9 @@ class PlatformHybridRAG:
         self._all_routes: dict[str, str] = {}
         self._route_endpoints: dict[str, list[dict[str, str]]] = {}
         self._db = sqlite3.connect(":memory:", check_same_thread=False)
+        # Chats run retrieve on worker threads; one connection must not run two statements at once (load test
+        # 2026-12-12: sqlite3.InterfaceError with two model slots).
+        self._db_lock = threading.Lock()
         self._db.execute(
             "CREATE VIRTUAL TABLE chunks_fts USING fts5("
             "chunk_id UNINDEXED, route UNINDEXED, scope UNINDEXED, language UNINDEXED, "
@@ -350,10 +354,12 @@ class PlatformHybridRAG:
 
         bm25_ranks: dict[str, int] = {}
         if fts_expr:
-            rows = self._db.execute(
-                "SELECT chunk_id FROM chunks_fts WHERE chunks_fts MATCH ? AND language = ? ORDER BY bm25(chunks_fts) LIMIT 40",
-                (fts_expr, language),
-            ).fetchall()
+            with self._db_lock:
+                rows = self._db.execute(
+                    "SELECT chunk_id FROM chunks_fts WHERE chunks_fts MATCH ? AND language = ? "
+                    "ORDER BY bm25(chunks_fts) LIMIT 40",
+                    (fts_expr, language),
+                ).fetchall()
             for idx, (cid,) in enumerate(rows, start=1):
                 bm25_ranks[cid] = idx
 

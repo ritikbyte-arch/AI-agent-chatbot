@@ -19,19 +19,23 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.types import Receive
 
 from . import training
+from .access_cache import AccessCache
 from .agent_loop import system_prompt, tool_definitions
+from .conversation_guard import clean_question
 from .enterprise_agent import (
     EnterpriseRuntime,
     build_proactive_brief,
     run_enterprise_agent,
 )
 from .his_adapter import HisAuthError, HisPlatformAdapter, ResolvedScope
-from .knowledge.catalog import CatalogError, Language, ScreenRoute
+from .intent import INTENT_TIMEOUT_S
+from .knowledge.catalog import CatalogError, ChatLanguage, Language, ScreenRoute
 from .knowledge.hybrid_rag import PlatformHybridRAG
 from .knowledge.native_guides import GuidePointer
 from .knowledge.semantic import from_environment as semantic_index_from_environment
 from .knowledge.workflow_catalog import WorkflowCatalog
 from .mcp_tools import EnterpriseMcpRegistry
+from .memory import screen_steps
 from .model import (
     GEMINI_OPENAI_BASE_URL,
     ChatTurn,
@@ -41,6 +45,7 @@ from .model import (
     streams_tool_args,
 )
 from .model_queue import ModelBusy, ModelQueue
+from .proactive_checks import ProactiveChecks
 from .providers import (
     DEFAULT_PROBE_INTERVAL,
     DEFAULT_PROBE_TIMEOUT,
@@ -48,6 +53,23 @@ from .providers import (
     ProviderManager,
     generation_failure,
 )
+from .speech import (
+    MAX_AUDIO_BYTES,
+    SpeechBusy,
+    SpeechToText,
+    hindi_from_environment,
+    wav_duration,
+)
+from .speech import from_environment as speech_from_environment
+from .translation import (
+    UNAVAILABLE_NOTE,
+    TranslationUnavailable,
+    Translator,
+    form_reply,
+    normalize_digits,
+    terms_from,
+)
+from .translation import from_environment as translation_from_environment
 from .workspace_store import WorkspaceStore, scope_partition_key
 
 PositiveId = Annotated[int, Field(strict=True, gt=0, le=2_147_483_647)]
@@ -89,6 +111,18 @@ class TelemetryRequest(WorkspaceScope):
     detail: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240)]
 
 
+class ScreenSaveAuditRequest(WorkspaceScope):
+    """The user's click on the chat's "Press Save" button and what HIS answered (doc 29 §6.1: audit gap).
+
+    Labels and outcomes only: no field values, no HIS message text (it can name a patient).
+    """
+
+    route: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80,
+                                            pattern=r"^[a-z0-9][a-z0-9-]*$")]
+    label: Literal["Save", "Update", "Create", "Save changes", "Save draft"]
+    outcome: Literal["pressed", "refused_moved", "refused_missing", "his_success", "his_error"]
+
+
 class FeedbackRequest(WorkspaceScope):
     route: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = "dashboard"
     intent: Annotated[str, StringConstraints(strip_whitespace=True, max_length=48)] = "knowledge"
@@ -102,7 +136,7 @@ class EnterpriseChatRequest(WorkspaceScope):
     contextRoute: ScreenRoute | None = None
     uiContext: UiScreenContext | None = None
     previousGuide: GuidePointer | None = None
-    language: Language = "en"
+    language: ChatLanguage = "en"
     stream: bool = False
     query: Annotated[str, StringConstraints(strict=True, strip_whitespace=True, min_length=1, max_length=2000)]
 
@@ -129,7 +163,7 @@ class ToolToggleRequest(WorkspaceScope):
     enabled: bool
 
 
-ProviderId = Literal["local", "gemini", "openai", "anthropic"]
+ProviderId = Literal["local", "gemini", "openai", "anthropic", "groq"]
 ApiKey = Annotated[str, StringConstraints(strict=True, strip_whitespace=True, min_length=16, max_length=512)]
 ModelName = Annotated[str, StringConstraints(strict=True, strip_whitespace=True, max_length=128)]
 
@@ -175,6 +209,8 @@ class RequestModel:
         # Told whether each model call generated or failed in a way that shows the model server is unwell.
         self.on_outcome = on_outcome
         self.external = getattr(model, "external", False)
+        # Whether the model can return schema-constrained JSON (Phase 1 understanding, his_ai/intent.py).
+        self.supports_json = hasattr(model, "extract_json")
 
     async def wait_for_disconnect(self) -> None:
         assert self.receive is not None
@@ -183,6 +219,14 @@ class RequestModel:
 
     async def generate(self, text: str) -> str:
         return await self._bounded(self.model.generate(text))
+
+    async def extract_json(self, messages: list[dict[str, Any]], schema: dict[str, Any], *,
+                           max_tokens: int = 160) -> str:
+        if not self.supports_json:
+            raise ValueError("This model cannot return schema-constrained JSON.")
+        # The generation limit starts once this request has the model; time waiting in the queue is not counted.
+        return await self._bounded(asyncio.wait_for(self.model.extract_json(messages, schema, max_tokens=max_tokens),
+                                                    INTENT_TIMEOUT_S))
 
     async def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                    on_text: Callable[[str], None] | None = None,
@@ -260,10 +304,14 @@ def error(status: int, code: str) -> JSONResponse:
 
 
 MAX_BODY_BYTES = 16_384
+TRANSCRIBE_PATH = "/internal/workspace/transcribe"
 
 
 class BodyLimit:
-    """Rejects POST/PUT bodies over MAX_BODY_BYTES before any handler, HIS call or model call runs."""
+    """Rejects POST/PUT bodies over MAX_BODY_BYTES before any handler, HIS call or model call runs.
+
+    The voice route alone takes up to MAX_AUDIO_BYTES (15 s of 16 kHz mono speech).
+    """
 
     def __init__(self, app: Any):
         self.app = app
@@ -272,13 +320,14 @@ class BodyLimit:
         if scope["type"] != "http" or scope["method"] not in ("POST", "PUT"):
             await self.app(scope, receive, send)
             return
+        limit = MAX_AUDIO_BYTES if scope["path"] == TRANSCRIBE_PATH else MAX_BODY_BYTES
         body = bytearray()
         while True:
             packet = await receive()
             if packet["type"] == "http.disconnect":
                 return
             chunk = packet.get("body", b"")
-            if len(body) + len(chunk) > MAX_BODY_BYTES:
+            if len(body) + len(chunk) > limit:
                 await error(413, "REQUEST_TOO_LARGE")(scope, receive, send)
                 return
             body.extend(chunk)
@@ -341,7 +390,9 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
                workspace_secret: str | None = None, provider_env: Mapping[str, str] | None = None,
                provider_transport: httpx.AsyncBaseTransport | None = None,
                model_probe_timeout: float = DEFAULT_PROBE_TIMEOUT,
-               model_probe_interval: float = DEFAULT_PROBE_INTERVAL) -> FastAPI:
+               model_probe_interval: float = DEFAULT_PROBE_INTERVAL,
+               speech: SpeechToText | None = None, speech_hi: SpeechToText | None = None,
+               translator: Translator | None = None) -> FastAPI:
     if not all(type(port) is int and 1 <= port <= 65535 for port in (his_port, frontend_port)):
         raise ValueError("Native HIS requires valid loopback ports")
     if not re.fullmatch(r"gemini-[a-z0-9][a-z0-9.-]{0,95}", model):
@@ -354,8 +405,11 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         raise ValueError("Native model capacity must be between 1 and 16 concurrent requests.")
 
     model_queue = ModelQueue(model_concurrency, model_queue_size, model_queue_wait)
+    proactive_checks = ProactiveChecks()
     rag = PlatformHybridRAG(semantic=semantic_index_from_environment())  # None unless AI_EMBEDDING_* is set
     adapter = HisPlatformAdapter(his_port, transport=transport)
+    # Role + menu checked with HIS once and reused (his_ai/access_cache.py); writes and admin pass fresh=True.
+    access = AccessCache(adapter.resolve_scope)
     mcp = EnterpriseMcpRegistry(adapter, rag=rag)
     store = WorkspaceStore(workspace_db_path, os.environ.get("AI_WORKSPACE_SECRET") or secrets.token_hex(32))
     for tool_name, enabled in store.load_tool_overrides().items():
@@ -374,6 +428,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
     app = FastAPI(title="HIS Enterprise AI Service", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(BodyLimit)
     app.state.model_queue = model_queue
+    app.state.workspace_store = store
 
     warm_tasks: set[asyncio.Task[None]] = set()
 
@@ -389,8 +444,9 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         model = active.client
         if not hasattr(model, "warm"):
             return
-        messages = [{"role": "system", "content": system_prompt(language)}, {"role": "user", "content": "."}]
+        messages = [{"role": "system", "content": system_prompt()}, {"role": "user", "content": "."}]
         tools = tool_definitions(mcp.permitted_tools(scope))
+        providers.set_probe_prompt(messages, tools)
 
         async def run() -> None:
             try:
@@ -460,6 +516,9 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
             "workflowRelease": active[0] if active else None,
             "platformKnowledge": rag.stats(),
             "mcpToolsCount": sum(tool["enabled"] for tool in mcp.all_specs_status()),
+            "speechConfigured": speech is not None,
+            "hindiSpeechConfigured": speech_hi is not None,
+            "translationConfigured": translator is not None,
         }
 
     def bearer(request: Request) -> str | JSONResponse:
@@ -478,13 +537,14 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         roleId: PositiveQueryId,
         request: Request,
         route: str | None = None,
-        language: Language = "en",
+        language: ChatLanguage = "en",
     ):
+        language = "en" if language == "hi" else language  # proactive tips stay English in Hindi chats (phase 1)
         credentials = bearer(request)
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            scope = await adapter.resolve_scope(branchId, roleId, credentials)
+            scope = await access.get(branchId, roleId, credentials)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -493,15 +553,17 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if clean_route and not re.fullmatch(r"[a-z0-9-]{1,64}", clean_route):
             clean_route = None
         warm_prompt_cache(scope, language)
-        brief = await build_proactive_brief(scope, mcp, clean_route, language)
+        brief = await build_proactive_brief(scope, mcp, clean_route, language, checks_cache=proactive_checks,
+                                            cache_key=scope_partition_key(credentials, branchId, roleId))
         return JSONResponse(brief, headers={"Cache-Control": "no-store"})
 
-    async def training_scope(request: Request, branch_id: int, role_id: int) -> ResolvedScope | JSONResponse:
+    async def training_scope(request: Request, branch_id: int, role_id: int, *,
+                             fresh: bool = False) -> ResolvedScope | JSONResponse:
         credentials = bearer(request)
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            return await adapter.resolve_scope(branch_id, role_id, credentials)
+            return await access.get(branch_id, role_id, credentials, fresh=fresh)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -526,6 +588,70 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
             return error(403, "HIS_SCREEN_REQUIRED")
         return JSONResponse(course, headers={"Cache-Control": "no-store"})
 
+    @app.get("/internal/workspace/speech")
+    async def speech_status(request: Request):
+        """Whether voice input is set up, so the chat shows its microphone button only when it can work."""
+        credentials = bearer(request)
+        if isinstance(credentials, JSONResponse):
+            return credentials
+        return JSONResponse({"available": speech is not None, "hindi": speech_hi is not None,
+                             "translation": translator is not None}, headers={"Cache-Control": "no-store"})
+
+    @app.post(TRANSCRIBE_PATH)
+    async def transcribe(branchId: PositiveQueryId, roleId: PositiveQueryId, request: Request,
+                         language: Literal["en", "hi"] = "en"):
+        """One spoken turn (16 kHz mono WAV) to text. The audio is not stored and the text is not logged.
+        language=hi uses the Hindi speech model, which writes Devanagari."""
+        credentials = bearer(request)
+        if isinstance(credentials, JSONResponse):
+            return credentials
+        engine = speech_hi if language == "hi" else speech
+        if engine is None:
+            return error(503, "SPEECH_UNAVAILABLE")
+        if request.headers.get("Content-Type", "").split(";")[0].strip().lower() != "audio/wav":
+            return error(415, "AUDIO_WAV_REQUIRED")
+        audio = await request.body()
+        try:
+            wav_duration(audio)
+        except ValueError:
+            return error(400, "INVALID_AUDIO")
+        # HIS confirms the session before the speech model runs, so an invalid token cannot use it (the check costs
+        # 0.1-0.3 s, measured 2026-12-10).
+        scope = await training_scope(request, branchId, roleId)
+        if isinstance(scope, JSONResponse):
+            return scope
+        try:
+            text = await engine.transcribe(audio)
+        except SpeechBusy:
+            return error(503, "SPEECH_BUSY")
+        except (httpx.HTTPError, TimeoutError, ValueError):
+            return error(503, "SPEECH_UNAVAILABLE")
+        return JSONResponse({"text": text}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/internal/workspace/access/warm")
+    async def warm_access(body: WorkspaceScope, request: Request):
+        """Check the user's HIS role and menu now (after login or a role change) so the first question is fast."""
+        credentials = bearer(request)
+        if isinstance(credentials, JSONResponse):
+            return credentials
+        try:
+            scope = await access.warm(body.branchId, body.roleId, credentials)
+        except HisAuthError as exc:
+            return error(exc.status, exc.code)
+        except (httpx.HTTPError, TimeoutError, ValueError):
+            return error(503, "HIS_UNAVAILABLE")
+        return JSONResponse({"ready": True, "screens": len(scope.authorized_routes)},
+                            headers={"Cache-Control": "no-store"})
+
+    @app.post("/internal/workspace/access/forget")
+    async def forget_access(request: Request):
+        """Logout: drop the cached access of this login. Only the caller's own entries are keyed by its token."""
+        credentials = bearer(request)
+        if isinstance(credentials, JSONResponse):
+            return credentials
+        access.forget(credentials)
+        return JSONResponse({"forgotten": True}, headers={"Cache-Control": "no-store"})
+
     @app.get("/internal/workspace/memory")
     async def list_memory(branchId: PositiveQueryId, roleId: PositiveQueryId, request: Request):
         """Notes the agent keeps for this user, branch and role (shown so the user can review and clear them)."""
@@ -537,7 +663,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
 
     @app.delete("/internal/workspace/memory")
     async def clear_memory(branchId: PositiveQueryId, roleId: PositiveQueryId, request: Request):
-        scope = await training_scope(request, branchId, roleId)
+        scope = await training_scope(request, branchId, roleId, fresh=True)
         if isinstance(scope, JSONResponse):
             return scope
         skey = scope_partition_key(str(bearer(request)), branchId, roleId)
@@ -549,7 +675,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            scope = await adapter.resolve_scope(body.branchId, body.roleId, credentials)
+            scope = await access.get(body.branchId, body.roleId, credentials)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -566,8 +692,35 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
             except CatalogError:
                 return error(503, "WORKFLOW_CATALOG_UNAVAILABLE")
 
+        hindi = body.language == "hi"
+        agent_language: Language = "hinglish" if body.language == "hinglish" else "en"
+        screen_titles = [page.title for page in scope.authorized_routes.values()]
+
+        async def hindi_question() -> tuple[str, bool]:
+            """The English question for the agent and whether Hindi translation failed (owner decision 2026-12-10)."""
+            state = store.get_workflow_state(conv_id, skey)
+            if state and (state.get("collectedFields") or {}).get("__expectedField"):
+                # A form is waiting for a value (a name, a phone): translating could change it.
+                return form_reply(body.query), False
+            if translator is None:
+                return normalize_digits(body.query), True
+            try:
+                return await translator.to_english(body.query, screen_titles), False
+            except TranslationUnavailable:
+                return normalize_digits(body.query), True
+
+        async def hindi_answer(english: str, tool_results: object, failed: bool) -> str:
+            if not failed and translator is not None:
+                try:
+                    return await translator.to_hindi(english, terms_from(tool_results, answer=english,
+                                                                         titles=screen_titles))
+                except TranslationUnavailable:
+                    pass
+            return f"{UNAVAILABLE_NOTE}\n\n{english}"
+
         async def answer(receive: Receive | None, events: EventSink | None) -> tuple[int, dict[str, Any]]:
             """Run the agent and persist the turn. Returns (HTTP status, payload or error body)."""
+            question, translation_failed = await hindi_question() if hindi else (body.query, False)
             active = providers.current()
             client = active.client if active else None
             external = bool(active and active.external)
@@ -590,8 +743,9 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
             try:
                 result = await run_enterprise_agent(
                     {
-                        "question": body.query,
-                        "language": body.language,
+                        # "Hello, open vendor master", "vendor IT 15" (voice): greeting and slips cleaned first.
+                        "question": clean_question(question),
+                        "language": agent_language,
                         "scope": scope,
                         "scope_key": skey,
                         "conversation_id": conv_id,
@@ -602,7 +756,11 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
                     },
                     runtime,
                 )
-                confirmed = await adapter.resolve_scope(body.branchId, body.roleId, credentials)
+                # A model answer takes seconds, during which HIS access may be revoked: check HIS again (~40 ms) and
+                # withhold the answer if it changed. Code answers (vendor desk, navigation) take well under a second
+                # and use the cached access.
+                used_model = result.get("provider") == runtime.provider_label
+                confirmed = await access.get(body.branchId, body.roleId, credentials, fresh=used_model)
                 if (
                     confirmed.authorized_routes != scope.authorized_routes
                     or confirmed.can_use_chat != scope.can_use_chat
@@ -620,20 +778,28 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
             except (httpx.HTTPError, TimeoutError, ValueError, TypeError):
                 return 503, {"code": "HIS_UNAVAILABLE"}
 
-            store.append_message(conv_id, skey, "user", body.query)
+            # History keeps the English text the agent works with (follow-ups, "that vendor"); a Hindi chat also keeps
+            # what the user saw, for reloading the conversation. Approval cards and tool results are never translated.
+            english = result["answer"]
+            shown = await hindi_answer(english, result.get("toolResults"), translation_failed) if hindi else english
+            user_meta = {"display": {"language": "hi", "text": body.query}} if hindi and question != body.query else None
+            store.append_message(conv_id, skey, "user", question, metadata=user_meta)
             store.append_message(
                 conv_id,
                 skey,
                 "assistant",
-                result["answer"],
+                english,
                 metadata={
                     "intent": result["intent"],
                     "tools": result["toolsUsed"],
                     "citations": result["citations"],
                     "provider": result["provider"],
-                },
+                    # Labels only (no typed values): what the assistant did on the screen, for current_task.
+                    "screen": screen_steps(result.get("uiActions") or []),
+                } | ({"display": {"language": "hi", "text": shown}} if hindi else {}),
             )
             return 200, {k: v for k, v in result.items() if k != "toolResults"} | {
+                "answer": shown,
                 "conversationId": conv_id,
                 "isAdmin": scope.is_admin,
             }
@@ -647,6 +813,10 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
                 resp.headers["Retry-After"] = "2"
             return resp
 
+        def visible(event: dict[str, Any]) -> bool:
+            # A Hindi chat gets the translated answer in "done"; streaming the English draft would flash English text.
+            return not (hindi and event.get("type") == "delta")
+
         async def event_stream() -> AsyncIterator[str]:
             events: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
             task = asyncio.create_task(answer(None, events.put_nowait))
@@ -656,11 +826,13 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
                     getter = asyncio.ensure_future(events.get())
                     await asyncio.wait((getter, task), return_when=asyncio.FIRST_COMPLETED)
                     if getter.done():
-                        yield sse(getter.result())
+                        if visible(event := getter.result()):
+                            yield sse(event)
                     else:
                         getter.cancel()
                 while not events.empty():
-                    yield sse(events.get_nowait())
+                    if visible(event := events.get_nowait()):
+                        yield sse(event)
                 status, data = task.result()
                 yield sse({"type": "done", "payload": data} if status == 200 else {"type": "error", **data})
             finally:
@@ -676,7 +848,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            scope = await adapter.resolve_scope(branchId, roleId, credentials)
+            scope = await access.get(branchId, roleId, credentials)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -695,13 +867,18 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            await adapter.resolve_scope(branchId, roleId, credentials)
+            await access.get(branchId, roleId, credentials)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
             return error(503, "HIS_UNAVAILABLE")
         skey = scope_partition_key(credentials, branchId, roleId)
-        return JSONResponse({"conversationId": str(conversation_id), "messages": store.get_history(str(conversation_id), skey, limit=40)},
+        messages = store.get_history(str(conversation_id), skey, limit=40)
+        for message in messages:  # Hindi turns: show what the user saw, not the English kept for the agent
+            display = (message.get("metadata") or {}).get("display")
+            if isinstance(display, dict) and isinstance(display.get("text"), str):
+                message["content"] = display["text"]
+        return JSONResponse({"conversationId": str(conversation_id), "messages": messages},
                             headers={"Cache-Control": "no-store"})
 
     @app.delete("/internal/workspace/conversations/{conversation_id}")
@@ -710,7 +887,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            await adapter.resolve_scope(branchId, roleId, credentials)
+            await access.get(branchId, roleId, credentials, fresh=True)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -725,7 +902,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            scope = await adapter.resolve_scope(body.branchId, body.roleId, credentials)
+            scope = await access.get(body.branchId, body.roleId, credentials, fresh=True)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -800,7 +977,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            await adapter.resolve_scope(body.branchId, body.roleId, credentials)
+            await access.get(body.branchId, body.roleId, credentials, fresh=True)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -822,7 +999,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            await adapter.resolve_scope(branchId, roleId, credentials)
+            await access.get(branchId, roleId, credentials)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -839,7 +1016,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            scope = await adapter.resolve_scope(branchId, roleId, credentials)
+            scope = await access.get(branchId, roleId, credentials, fresh=True)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -858,7 +1035,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            await adapter.resolve_scope(body.branchId, body.roleId, credentials)
+            await access.get(body.branchId, body.roleId, credentials)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -875,7 +1052,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            scope = await adapter.resolve_scope(branchId, roleId, credentials)
+            scope = await access.get(branchId, roleId, credentials, fresh=True)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -898,6 +1075,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
             "recentApprovals": store.recent_approvals(limit=25, branch_id=branchId),
             "recentActivities": store.recent_activity_logs(limit=40, branch_id=branchId),
             "recentFeedback": store.recent_feedback(limit=25, branch_id=branchId),
+            "quality": store.quality_summary(branchId),
         }, headers={"Cache-Control": "no-store"})
 
     @app.post("/internal/workspace/telemetry")
@@ -906,7 +1084,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            await adapter.resolve_scope(body.branchId, body.roleId, credentials)
+            await access.get(body.branchId, body.roleId, credentials)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -922,13 +1100,40 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         )
         return JSONResponse({"recorded": True}, headers={"Cache-Control": "no-store"})
 
+    @app.post("/internal/workspace/audit/screen-save")
+    async def audit_screen_save(body: ScreenSaveAuditRequest, request: Request):
+        """Every chat "Press Save" click lands in the AI audit log, like approval-card writes do."""
+        credentials = bearer(request)
+        if isinstance(credentials, JSONResponse):
+            return credentials
+        try:
+            scope = await access.get(body.branchId, body.roleId, credentials)
+        except HisAuthError as exc:
+            return error(exc.status, exc.code)
+        except (httpx.HTTPError, TimeoutError, ValueError):
+            return error(503, "HIS_UNAVAILABLE")
+        if body.route not in scope.authorized_routes:
+            return error(403, "HIS_SCREEN_REQUIRED")
+        store.record_audit(
+            scope_key=scope_partition_key(credentials, body.branchId, body.roleId),
+            branch_id=body.branchId,
+            role_id=body.roleId,
+            event_type="screen_save",
+            intent=body.route,
+            tools=[body.label],
+            provider="user_click",
+            outcome=body.outcome,
+            latency_ms=0,
+        )
+        return JSONResponse({"recorded": True}, headers={"Cache-Control": "no-store"})
+
     @app.post("/internal/workspace/feedback")
     async def submit_workspace_feedback(body: FeedbackRequest, request: Request):
         credentials = bearer(request)
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            await adapter.resolve_scope(body.branchId, body.roleId, credentials)
+            await access.get(body.branchId, body.roleId, credentials)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -952,7 +1157,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            scope = await adapter.resolve_scope(body.branchId, body.roleId, credentials)
+            scope = await access.get(body.branchId, body.roleId, credentials, fresh=True)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -971,7 +1176,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            scope = await adapter.resolve_scope(body.branchId, body.roleId, credentials)
+            scope = await access.get(body.branchId, body.roleId, credentials, fresh=True)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -989,7 +1194,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         if isinstance(credentials, JSONResponse):
             return credentials
         try:
-            scope = await adapter.resolve_scope(body_scope.branchId, body_scope.roleId, credentials)
+            scope = await access.get(body_scope.branchId, body_scope.roleId, credentials, fresh=True)
         except HisAuthError as exc:
             return error(exc.status, exc.code)
         except (httpx.HTTPError, TimeoutError, ValueError):
@@ -1087,4 +1292,7 @@ def from_environment() -> FastAPI:
         local_model_url=local_model_url(os.environ),
         local_model_id=os.environ.get("AI_MODEL_ID", "local-his"),
         model_timeout=float(os.environ.get("AI_AGENT_MODEL_TIMEOUT", "60")),
+        speech=speech_from_environment(),
+        speech_hi=hindi_from_environment(),
+        translator=translation_from_environment(),
     )

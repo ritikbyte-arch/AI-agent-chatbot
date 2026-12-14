@@ -12,7 +12,9 @@
     Settings were measured on an Intel Core Ultra 7 155H with Arc iGPU (2026-12-08):
       * Vulkan offload of all layers: ~5x faster writing and ~10x faster prompt reading than the CPU build.
       * Flash attention OFF: on this iGPU it cuts prompt reading at a 6k-token context from 85 to 53 tok/s.
-      * One slot with a 12k context: the agent prompt is ~5k tokens; the KV cache stays under 2 GB.
+      * Two slots sharing one 14k KV cache (kv-unified, 2026-12-12): the intent prompt (~1.8k tokens) and the agent
+        prompt (~5k) each keep a warm slot. With one slot every switch between them re-read the whole agent prompt
+        (33-60 s instead of ~3 s, measured). Shared cache = ~300 MB more than one 12k slot, not a second full cache.
     Every model file is verified against its published SHA-256 before the server starts.
     Set AI_MODEL_API_KEY to require a bearer key on the model server (the AI service sends the same key).
 
@@ -26,7 +28,12 @@ param(
     [int]$ContextSize = 12288,
     [switch]$Cpu,
     # Serve only the 4B model (for machines with less than 12 GB of free memory).
-    [switch]$FastOnly
+    [switch]$FastOnly,
+    # Host-RAM copy of evicted prompts (llama.cpp default 8192 MiB). On this 16 GB laptop all AI servers together left
+    # ~1 GB free and Windows was paging (2026-12-10); the agent's own prompt stays in the slot, so 1 GB is enough.
+    [int]$CacheRamMiB = 1024,
+    # Prompt slots. 2 keeps the intent and agent prompts warm side by side; 1 restores the old single-slot setup.
+    [ValidateRange(1, 4)][int]$Slots = 2
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,8 +57,12 @@ foreach ($id in $models.Keys) {
     if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $models[$id].Sha256) {
         throw "SHA-256 verification failed for $path. Download the file again."
     }
-    [void]$preset.AppendLine("[$id]").AppendLine("model = $($path.Replace([char]92, [char]47))").AppendLine("ctx-size = $ContextSize")
-    [void]$preset.AppendLine("n-gpu-layers = $gpuLayers").AppendLine('flash-attn = off').AppendLine('jinja = true').AppendLine('parallel = 1')
+    # With several slots the context is one shared buffer (kv-unified), plus 2k tokens for the intent prompt.
+    $ctx = if ($Slots -gt 1) { $ContextSize + 2048 } else { $ContextSize }
+    [void]$preset.AppendLine("[$id]").AppendLine("model = $($path.Replace([char]92, [char]47))").AppendLine("ctx-size = $ctx")
+    [void]$preset.AppendLine("n-gpu-layers = $gpuLayers").AppendLine('flash-attn = off').AppendLine('jinja = true').AppendLine("parallel = $Slots")
+    if ($Slots -gt 1) { [void]$preset.AppendLine('kv-unified = true') }
+    [void]$preset.AppendLine("cache-ram = $CacheRamMiB")
     if ($Cpu) { [void]$preset.AppendLine('threads = 6') }  # performance cores only; efficiency cores slow generation
     [void]$preset.AppendLine()
 }

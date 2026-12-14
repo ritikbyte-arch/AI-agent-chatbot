@@ -34,6 +34,7 @@ Repository-ready Markdown documents. Start with business requirements, architect
 - [Run HIS and the AI agent locally](24_Local_Run_Guide.md)
 - [Live chatbot test report (9 Dec 2026)](25_Chatbot_Live_Test_Report.md)
 - [Professional QA report: every question and response, latency (9 Dec 2026)](26_Chatbot_QA_Report.md)
+- [Voice chat: talk to HIS AI like a call, private speech-to-text (10 Dec 2026)](28_Voice_Chat.md)
 
 ## Open decisions
 

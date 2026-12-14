@@ -37,8 +37,9 @@ def test_opening_the_assistant_warms_exactly_the_prefix_the_next_question_uses()
         assert client.get(PROACTIVE, headers=headers).status_code == 200
         assert len(model.warmed) == 1
         warm_messages, warm_tools = model.warmed[0]
-        assert warm_messages[0] == {"role": "system", "content": system_prompt("en")}
-        client.post("/internal/workspace/chat", headers=headers, json={"branchId": 1, "roleId": 5101, "query": "hi"})
+        assert warm_messages[0] == {"role": "system", "content": system_prompt()}
+        client.post("/internal/workspace/chat", headers=headers, json={"branchId": 1, "roleId": 5101, "query": "What should I check before saving a GRN?"})
+        # (A bare "hi" is answered in code since 2026-12-11 and never reaches the model.)
         chat_messages, chat_tools = model.chats[0]
         # Same system message and the same permitted tools in the same order: the model server reuses the cache.
         assert chat_messages[0] == warm_messages[0] and chat_tools == warm_tools
@@ -97,4 +98,4 @@ def test_activating_a_local_model_warms_it_so_the_first_question_is_not_cold():
         saved = client.post("/internal/workspace/admin/ai-provider", headers={"Authorization": "Bearer valid-admin"},
                             json={"branchId": 1, "roleId": 5101, "provider": "local", "activate": True})
         assert saved.status_code == 200
-        assert len(model.warmed) == 1 and model.warmed[0][0][0]["content"] == system_prompt("en")
+        assert len(model.warmed) == 1 and model.warmed[0][0][0]["content"] == system_prompt()

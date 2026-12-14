@@ -291,3 +291,21 @@ def test_generated_sop_never_calls_a_non_saving_button_the_save_step(rag: Platfo
             assert "Close to save" not in chunk.text
     vendor = next(c for c in rag.chunks if c.chunk_id == "sop:vendor-master:en")
     assert "Save or submit after verifying details" in vendor.text and "Other buttons: Close" in vendor.text
+
+
+def test_knowledge_search_is_safe_from_many_threads_at_once():
+    """Load test 2026-12-12, two model slots: concurrent chats crashed retrieve with sqlite3.InterfaceError ("bad
+    parameter or other API misuse") because every thread shared one SQLite connection without a lock."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    rag = PlatformHybridRAG()
+    routes = set(rag.all_routes())
+    questions = ["why does a GRN stay in draft", "how do I approve a purchase order", "vendor master gstin",
+                 "patient registration mobile number", "which medicines expire soon"] * 40
+
+    def ask(q: str) -> int:
+        return len(rag.search(q, authorized_routes=routes, top_k=5))
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        counts = list(pool.map(ask, questions))
+    assert len(counts) == len(questions) and all(c > 0 for c in counts)

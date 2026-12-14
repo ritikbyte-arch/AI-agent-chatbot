@@ -62,7 +62,7 @@ def memory_answer(command: MemoryCommand, memories: list[dict[str, Any]], *, cha
     kind, text = command
     if kind == "remember":
         saved = memories[0]["text"] if memories else text
-        return (f"Theek hai, yaad rakhunga: _{saved}_. Mobile number, email aur ID jaise details main mask kar deta "
+        return (f"Theek hai, yaad rakhungi: _{saved}_. Mobile number, email aur ID jaise details main mask kar deti "
                 "hoon; patient ki jaankari yahan save na karein." if hinglish else
                 f"Noted. I'll remember: _{saved}_. Contact details and IDs are masked; please don't ask me to "
                 "remember patient information.")
@@ -79,3 +79,47 @@ def memory_answer(command: MemoryCommand, memories: list[dict[str, Any]], *, cha
     lines = "\n".join(f"- {m['text']}" for m in memories[:MAX_MEMORIES])
     return (f"Aapke liye ye yaad hai (sirf is role aur branch ke liye):\n{lines}" if hinglish else
             f"Here's what I remember for you (this role and branch only):\n{lines}")
+
+
+# ---------------- What this chat is working on ----------------
+# Owner 2026-12-11: with only the last few messages, the model made up what it was doing ("the vendor form is open and
+# everything is filled except PinCode"). A short note of the record in focus, the question it is waiting on and the
+# screen steps it last sent keeps it on the real task. Built from this chat's own stored replies only.
+
+_RECORD = re.compile(r"\*\*([^*\n]{1,60})\*\*\s*\(ID (\d{1,9})\)")
+_TASK_LOOKBACK = 4
+_QUESTION_CHARS = 140
+
+
+def screen_steps(actions: list[dict[str, Any]]) -> list[str]:
+    """The screen actions of a reply as short labels (no typed values), for the chat's history."""
+    labels = {
+        "navigate": lambda a: f"Open {a.get('title') or a.get('route')}",
+        "click_button": lambda a: f"Click {a.get('label')}",
+        "search_list": lambda a: f"Search {a.get('query')}",
+        "click_row_action": lambda a: f"{a.get('label')} {a.get('match')}",
+        "fill_fields": lambda a: "Fill " + ", ".join(map(str, (a.get("fields") or {}).keys())),
+        "fill_row": lambda a: f"Add row {a.get('item')}",
+    }
+    return [labels[a["type"]](a) for a in actions if isinstance(a, dict) and a.get("type") in labels][:10]
+
+
+def current_task(history: list[dict[str, Any]]) -> dict[str, Any]:
+    """The record in focus, the question the assistant is waiting on and its last screen steps; empty if none."""
+    replies = [m for m in history if m.get("role") == "assistant"][-_TASK_LOOKBACK:]
+    task: dict[str, Any] = {}
+    for message in reversed(replies):
+        records = set(_RECORD.findall(str(message.get("content") or "")))
+        if len(records) == 1:
+            name, rid = records.pop()
+            task["record"] = f"{name} (ID {rid})"
+            break
+    if replies:
+        last = str(replies[-1].get("content") or "").strip()
+        sentences = re.split(r"(?<=[.!?])\s+", last)
+        if sentences and sentences[-1].endswith("?"):
+            task["waiting_for"] = sentences[-1].replace("**", "")[:_QUESTION_CHARS]
+        steps = (replies[-1].get("metadata") or {}).get("screen")
+        if steps:
+            task["last_screen_steps"] = list(steps)
+    return task

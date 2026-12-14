@@ -16,6 +16,11 @@ from uuid import uuid4
 from .memory import MAX_MEMORIES, MAX_MEMORY_CHARS
 from .phi import redact_text
 
+_CANCELLED = "cancelled:"  # stage prefix of a workflow the user cancelled; the rest is the stage it stopped at
+
+
+# Provider labels of a model-written chat answer (native_workspace: "private" = the local model).
+MODEL_PROVIDERS = frozenset({"private", "gemini", "openai", "anthropic", "claude", "groq"})
 
 def scope_partition_key(token: str, branch_id: int, role_id: int) -> str:
     """Derive a stable per-user/branch/role partition key from a HIS-verified JWT without storing the raw token."""
@@ -222,13 +227,18 @@ class WorkspaceStore:
             "WHERE conversation_id = ? ORDER BY id DESC LIMIT ?",
             (conv_id, limit),
         ).fetchall()
+        total = self.db.execute(
+            "SELECT COUNT(*) FROM workspace_messages WHERE conversation_id = ?", (conv_id,)).fetchone()[0]
         out = []
-        for item in reversed(rows):
+        # "position" (from the conversation's start) lets the agent keep a history window whose start does not move
+        # with every question, so the model server reuses its prompt cache (agent_loop.history_window).
+        for position, item in enumerate(reversed(rows), start=total - len(rows)):
             out.append({
                 "role": item["role"],
                 "content": item["content"],
                 "metadata": json.loads(item["metadata_json"]),
                 "createdAt": item["created_at"],
+                "position": position,
             })
         return out
 
@@ -406,6 +416,54 @@ class WorkspaceStore:
         )
         self.db.commit()
 
+    def quality_summary(self, branch_id: int, *, days: int = 7, slow_ms: int = 10_000) -> dict[str, Any]:
+        """Weekly quality numbers for the admin page (doc 29 §6.2 Phase 6): counts and timings only, no question text.
+
+        "Model" answers are the private or cloud model writing the reply; "fallback" is the guide-text answer when the
+        model failed or none is configured; everything else was answered by a code desk.
+        """
+        since = int(time.time()) - days * 86400
+        rows = self.db.execute(
+            "SELECT event_type, provider, outcome, latency_ms FROM workspace_audit_logs "
+            "WHERE branch_id = ? AND created_at >= ? AND event_type IN ('workspace_chat', 'screen_save') "
+            "ORDER BY id DESC LIMIT 20000",
+            (branch_id, since),
+        ).fetchall()
+        chats = [r for r in rows if r["event_type"] == "workspace_chat"]
+        latencies = sorted(int(r["latency_ms"]) for r in chats)
+        fallback = {"local_rag", "local_rag_fallback"}
+        model = sum(1 for r in chats if r["provider"] not in fallback and r["provider"] in MODEL_PROVIDERS)
+        fell_back = sum(1 for r in chats if r["provider"] in fallback)
+
+        def pct(q: float) -> int | None:
+            return latencies[min(len(latencies) - 1, int(q * len(latencies)))] if latencies else None
+
+        outcomes: dict[str, int] = {}
+        for r in chats:
+            outcomes[r["outcome"]] = outcomes.get(r["outcome"], 0) + 1
+        saves: dict[str, int] = {}
+        for r in rows:
+            if r["event_type"] == "screen_save":
+                saves[r["outcome"]] = saves.get(r["outcome"], 0) + 1
+        votes = dict(self.db.execute(
+            "SELECT rating, COUNT(1) FROM workspace_feedback WHERE branch_id = ? AND created_at >= ? GROUP BY rating",
+            (branch_id, since),
+        ).fetchall())
+        return {
+            "days": days,
+            "chats": len(chats),
+            "answeredByCode": len(chats) - model - fell_back,
+            "answeredByModel": model,
+            "fallbacks": fell_back,
+            "outcomes": outcomes,
+            "latencyP50Ms": pct(0.50),
+            "latencyP95Ms": pct(0.95),
+            "slowAnswers": sum(1 for ms in latencies if ms > slow_ms),
+            "screenSaves": saves,
+            "feedbackUp": int(votes.get("up", 0)),
+            "feedbackDown": int(votes.get("down", 0)),
+        }
+
     def recent_audit_logs(self, limit: int = 50, branch_id: int | None = None) -> list[dict[str, Any]]:
         rows = self.db.execute(
             "SELECT id, scope_key, branch_id, role_id, event_type, intent, tools_json, provider, outcome, latency_ms, created_at "
@@ -505,7 +563,8 @@ class WorkspaceStore:
             "FROM workspace_workflow_states WHERE conversation_id = ? AND scope_key = ?",
             (conv_id, scope_key),
         ).fetchone()
-        if row is None:
+        # A cancelled form is kept only so it can be resumed; it is not an active workflow.
+        if row is None or str(row["stage"]).startswith(_CANCELLED):
             return None
         return {
             "workflow": row["workflow_name"],
@@ -544,6 +603,34 @@ class WorkspaceStore:
             (conv_id, scope_key, workflow, target_route, json.dumps(safe_collected, ensure_ascii=False), json.dumps(missing_fields), stage, now),
         )
         self.db.commit()
+
+    def cancel_workflow_state(self, conv_id: str, scope_key: str) -> None:
+        """End the workflow but keep what was collected, so "Resume form" can pick it up again."""
+        self.db.execute(
+            "UPDATE workspace_workflow_states SET stage = ? || stage, updated_at = ? "
+            "WHERE conversation_id = ? AND scope_key = ? AND stage NOT LIKE ?",
+            (_CANCELLED, int(time.time()), conv_id, scope_key, f"{_CANCELLED}%"),
+        )
+        self.db.commit()
+
+    def cancelled_workflow_route(self, conv_id: str, scope_key: str) -> str | None:
+        """The screen of this conversation's cancelled workflow, or None when there is none."""
+        row = self.db.execute(
+            "SELECT target_route FROM workspace_workflow_states "
+            "WHERE conversation_id = ? AND scope_key = ? AND stage LIKE ?",
+            (conv_id, scope_key, f"{_CANCELLED}%"),
+        ).fetchone()
+        return None if row is None else str(row["target_route"])
+
+    def resume_workflow_state(self, conv_id: str, scope_key: str) -> bool:
+        """Make a cancelled workflow active again where it stopped. True when there was one."""
+        cur = self.db.execute(
+            "UPDATE workspace_workflow_states SET stage = substr(stage, ?), updated_at = ? "
+            "WHERE conversation_id = ? AND scope_key = ? AND stage LIKE ?",
+            (len(_CANCELLED) + 1, int(time.time()), conv_id, scope_key, f"{_CANCELLED}%"),
+        )
+        self.db.commit()
+        return cur.rowcount > 0
 
     def clear_workflow_state(self, conv_id: str, scope_key: str) -> None:
         self.db.execute(

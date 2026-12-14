@@ -9,7 +9,10 @@
 | Database | SQL Server `GRAVITY\SQLEXPRESS`, database `GWT_HIS_API` | — | Windows service (always on) |
 | HIS backend API (.NET) | `HisWebApi` | http://127.0.0.1:5257 (Swagger: `/swagger`) | launcher, step 3 |
 | Local chat model (Qwen3 4B / 8B) | `HIS_AI_Agent\scripts\Start-LocalModel.ps1` | http://127.0.0.1:18080 | step 1 |
-| Embedding model (BGE-M3, meaning-based search) | `HIS_AI_Agent\scripts\Start-EmbeddingModel.ps1` | http://127.0.0.1:18081 | step 2 |
+| Embedding model (BGE-M3, meaning-based search; runs on the NPU when set up) | `HIS_AI_Agent\scripts\Start-EmbeddingModel.ps1` | http://127.0.0.1:18081 | step 2 |
+| Speech model (Whisper small, voice chat; runs on the NPU when set up) | `HIS_AI_Agent\scripts\Start-SpeechModel.ps1` | http://127.0.0.1:18082 | step 2b (optional) |
+| Hindi speech model (Hindi voice chat; runs on the NPU when set up) | `HIS_AI_Agent\scripts\Start-SpeechModel.ps1 -Language hi` | http://127.0.0.1:18083 | step 2c (optional) |
+| Translation model (Hindi chat, IndicTrans2) | `HIS_AI_Agent\scripts\Start-TranslationModel.ps1` | http://127.0.0.1:18084 | step 2c (optional) |
 | AI agent (FastAPI) | `HIS_AI_Agent` | a free loopback port the launcher picks (8765 if started by hand) | launcher, step 3 |
 | HIS frontend (React + Vite) | `HIS_Frontend` | **http://localhost:5173/GWSNHIS/** | launcher, step 3 |
 
@@ -25,7 +28,7 @@ Everything below is already done on this laptop. Use it on a new machine, or if 
 | .NET runtime | `dotnet --list-runtimes` | The API targets .NET 8 and runs on the installed .NET 10 with `--roll-forward Major` |
 | Node.js | `node -v` | Then once: `cd HIS_Frontend; npm install` |
 | Python environment for the agent | `Test-Path HIS_AI_Agent\.venv\Scripts\python.exe` | See section 7, "Python environment" |
-| Model files | `Get-ChildItem $env:LOCALAPPDATA\HIS_AI\models` lists `Qwen3-4B-Instruct-2507-Q4_K_M.gguf`, `Qwen3-8B-Q4_K_M.gguf`, `bge-m3-q8_0.gguf` | The start scripts check each file's SHA-256 before loading it |
+| Model files | `Get-ChildItem $env:LOCALAPPDATA\HIS_AI\models` lists `Qwen3-4B-Instruct-2507-Q4_K_M.gguf`, `Qwen3-8B-Q4_K_M.gguf`, `bge-m3-q8_0.gguf`, `ggml-small-q8_0.bin` (voice), `ggml-hindi-small-q8_0.bin` and `indictrans2` (Hindi) | The start scripts check each file's SHA-256 before loading it |
 
 The backend runs the already-built `HisWebApi\bin\Debug\net8.0\HISWEBAPI.dll`. After changing backend C# code, rebuild it first:
 
@@ -45,11 +48,32 @@ cd C:\Users\ritik\OneDrive\Desktop\HIS_Gravity\HIS_AI_Agent
 .\scripts\Start-LocalModel.ps1
 ```
 
-**Terminal 2: embedding model.** Wait for `listening on http://127.0.0.1:18081`.
+**Terminal 2: embedding model.** Wait for `listening on http://127.0.0.1:18081` (on the NPU the very first start compiles for ~4 minutes).
 
 ```powershell
 cd C:\Users\ritik\OneDrive\Desktop\HIS_Gravity\HIS_AI_Agent
 .\scripts\Start-EmbeddingModel.ps1
+```
+
+**Terminal 2b (optional): speech model for voice chat.** Without it the chat works as before and hides the microphone
+button. See [28_Voice_Chat.md](28_Voice_Chat.md).
+
+```powershell
+cd C:\Users\ritik\OneDrive\Desktop\HIS_Gravity\HIS_AI_Agent
+.\scripts\Start-SpeechModel.ps1
+```
+
+**Terminals 2c (optional): Hindi.** The translation model makes the chat's **हिन्दी (Hindi)** language work; the Hindi
+speech model adds spoken Hindi. See "Hindi" in [28_Voice_Chat.md](28_Voice_Chat.md).
+
+```powershell
+cd C:\Users\ritik\OneDrive\Desktop\HIS_Gravity\HIS_AI_Agent
+.\scripts\Start-TranslationModel.ps1
+```
+
+```powershell
+cd C:\Users\ritik\OneDrive\Desktop\HIS_Gravity\HIS_AI_Agent
+.\scripts\Start-SpeechModel.ps1 -Language hi
 ```
 
 **Terminal 3: HIS backend, AI agent and frontend, in one command.**
@@ -63,7 +87,10 @@ It is ready when it prints:
 
 ```text
 Local LLM detected on http://127.0.0.1:18080/health (qwen3-4b-instruct).
-Embedding model detected on http://127.0.0.1:18081 (bge-m3).
+Embedding model detected on http://127.0.0.1:18081 (bge-m3-ov).   <- "bge-m3" when it runs on llama.cpp (-Engine gpu)
+Speech model detected on http://127.0.0.1:18082 (voice chat on).
+Translation model detected on http://127.0.0.1:18084 (Hindi chat on).
+Hindi speech model detected on http://127.0.0.1:18083 (Hindi voice on).
 HisWebApi is ready (GWT_HIS_API connected).
 Native HIS and workspace assistant ready at http://localhost:5173/GWSNHIS/
 ```
@@ -84,10 +111,13 @@ Options for the launcher:
 | `-FrontendPort` | 5173 | Frontend port |
 | `-ModelPort` | 18080 | Local chat model port (0 = don't use it) |
 | `-EmbeddingPort` | 18081 | Embedding server port (0 = word search only) |
+| `-SpeechPort` | 18082 | Speech server port (0 = voice chat off) |
+| `-HindiSpeechPort` | 18083 | Hindi speech server port (0 = Hindi voice off) |
+| `-TranslationPort` | 18084 | Translation server port (0 = Hindi chats answer in English) |
 | `-ModelId` | `qwen3-4b-instruct` | `qwen3-8b` for the slower, more accurate model |
 | `-Check` | off | Start, run the health checks, then stop |
 
-The models are optional. Without them the agent still starts: choose Gemini, OpenAI or Claude in **HIS AI Administration > AI Model**, or it answers from its built-in knowledge only.
+The models are optional. Without them the agent still starts: choose Gemini, OpenAI, Claude or Groq in **HIS AI Administration > AI Model**, or it answers from its built-in knowledge only.
 
 ## 4. Stop everything
 
@@ -171,7 +201,7 @@ To run the frontend **without** the AI assistant (plain HIS), use `npm run dev` 
 | Problem | Cause and fix |
 | --- | --- |
 | `HisWebApi did not become ready on port 5257` | SQL Server is stopped or the port is taken. Check `Get-Service 'MSSQL$SQLEXPRESS'`, then `Get-NetTCPConnection -LocalPort 5257` to find what holds the port. |
-| `address already in use` / port busy | An old copy is still running. Find the process with `Get-NetTCPConnection -LocalPort 5173 -State Listen` (or 5257, 8765, 18080, 18081), and stop it with `Stop-Process -Id <OwningProcess>`. |
+| `address already in use` / port busy | An old copy is still running. Find the process with `Get-NetTCPConnection -LocalPort 5173 -State Listen` (or 5257, 8765, 18080, 18081, 18082, 18083, 18084), and stop it with `Stop-Process -Id <OwningProcess>`. |
 | Launcher says "No local model on port 18080" | Terminal 1 was not ready yet. Wait for it, then restart terminal 3. |
 | Launcher says "No embedding server on port 18081" | Same for terminal 2. The agent still works, with word search only. |
 | A model start script stops with a SHA-256 error | The model file is damaged or replaced. Download it again; never skip the check. |

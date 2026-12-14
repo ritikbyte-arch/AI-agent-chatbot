@@ -18,6 +18,7 @@ from his_ai.workspace_store import WorkspaceStore
 SECRET = "s" * 40
 OPENAI_KEY = "sk-test-0123456789abcdWXYZ"
 CLAUDE_KEY = "sk-ant-test-0123456789LAST"
+GROQ_KEY = "gsk_test_0123456789abcdGROQ"  # a made-up test value
 ADMIN = {"Authorization": "Bearer valid-admin"}
 STAFF = {"Authorization": "Bearer valid-pharmacist"}
 SCOPE = {"branchId": 1, "roleId": 5101}
@@ -32,7 +33,7 @@ def reply(status: int, payload: dict, content_type: str = "application/json") ->
 class CloudMock(httpx.MockTransport):
     """Stands in for the OpenAI, Gemini and Anthropic APIs and records what was sent."""
 
-    def __init__(self, valid_keys=(OPENAI_KEY, CLAUDE_KEY)):
+    def __init__(self, valid_keys=(OPENAI_KEY, CLAUDE_KEY, GROQ_KEY)):
         self.requests: list[httpx.Request] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -42,7 +43,10 @@ class CloudMock(httpx.MockTransport):
                 return reply(401, {"error": {"message": f"bad key {key}"}})
             if request.url.path.endswith("/models"):
                 return reply(200, {"data": [
-                    {"id": "gpt-5.5"}, {"id": "text-embedding-3-large"}, {"id": "claude-sonnet-5-5"}]})
+                    {"id": "gpt-5.5"}, {"id": "text-embedding-3-large"}, {"id": "claude-sonnet-5-5"},
+                    {"id": "openai/gpt-oss-120b"}, {"id": "meta-llama/llama-prompt-guard-2-86m"},
+                    {"id": "openai/gpt-oss-safeguard-20b"}, {"id": "canopylabs/orpheus-v1-english"},
+                    {"id": "whisper-large-v3-turbo"}]})
             if request.url.host == "api.anthropic.com":
                 return reply(200, {"content": [{"type": "text", "text": "OK"}], "stop_reason": "end_turn"})
             return reply(200, {"choices": [{"message": {"content": "OK"}}]})
@@ -224,3 +228,28 @@ def test_admin_endpoints_are_admin_only_audited_and_switch_the_answering_model()
 
         back = client.post(PROVIDER_URL, headers=ADMIN, json=SCOPE | {"provider": "local", "activate": True})
         assert back.json()["active"]["provider"] == "local"
+
+
+def test_groq_is_a_cloud_provider_with_its_own_key_and_fast_open_models(tmp_path):
+    # Owner request 2026-12-11: Groq beside Gemini, OpenAI and Claude, default openai/gpt-oss-120b.
+    transport = CloudMock()
+    store = WorkspaceStore(tmp_path / "ws.sqlite3", SECRET)
+    providers = manager(store, transport=transport)
+    groq = next(p for p in providers.status()["providers"] if p["id"] == "groq")
+    assert groq["external"] and groq["needsKey"] and groq["defaultModel"] == "openai/gpt-oss-120b"
+
+    result = asyncio.run(providers.test("groq", api_key=GROQ_KEY, model="openai/gpt-oss-120b"))
+    assert result["ok"] and result["modelOk"]
+    assert all(str(r.url).startswith("https://api.groq.com/openai/v1/") for r in transport.requests)
+    # Guard, safety-classifier, speech and voice models cannot answer staff questions.
+    assert result["models"] == ["claude-sonnet-5-5", "gpt-5.5", "openai/gpt-oss-120b"]
+    sent = json.loads(transport.requests[-1].content)
+    assert "chat_template_kwargs" not in sent  # a llama.cpp-only setting
+
+    providers.save("groq", model=None, api_key=GROQ_KEY, clear_key=False)
+    assert GROQ_KEY not in json.dumps(providers.status())
+    raw = sqlite3.connect(tmp_path / "ws.sqlite3").execute(
+        "SELECT key_cipher FROM workspace_ai_providers WHERE provider='groq'").fetchone()
+    assert GROQ_KEY.encode() not in raw[0]  # encrypted at rest
+    active = providers.activate("groq")
+    assert active.provider == "groq" and active.external and active.model_name == "openai/gpt-oss-120b"

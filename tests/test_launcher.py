@@ -19,6 +19,9 @@ def test_launcher_passes_the_workspace_secret_database_and_embedding_settings():
         "AI_EMBEDDING_MODEL": "bge-m3",
         "AI_EMBEDDING_CACHE_PATH": "C:/HIS/cache/embeddings.sqlite3",
         "AI_SEMANTIC_WEIGHT": "1.0",
+        "AI_SPEECH_URL": "http://127.0.0.1:18082",  # voice chat (2026-12-10: was stripped the same way)
+        "AI_SPEECH_URL_HI": "http://127.0.0.1:18083",  # Hindi voice
+        "AI_TRANSLATION_URL": "http://127.0.0.1:18084",  # Hindi chat
         "PATH": "C:/Windows",
     }
     settings = launcher.language_settings(environ)

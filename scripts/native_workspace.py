@@ -37,11 +37,12 @@ def demo_environment() -> dict[str, str]:
 LANGUAGE_SETTINGS = (
     "AI_WORKSPACE_SECRET", "AI_WORKSPACE_DB_PATH",
     "AI_EMBEDDING_URL", "AI_EMBEDDING_MODEL", "AI_EMBEDDING_API_KEY", "AI_EMBEDDING_CACHE_PATH", "AI_SEMANTIC_WEIGHT",
+    "AI_SPEECH_URL", "AI_SPEECH_URL_HI", "AI_TRANSLATION_URL",
 )
 
 
 def language_settings(environ: Mapping[str, str]) -> dict[str, str]:
-    """The non-empty workspace and embedding settings to hand to the AI service."""
+    """The non-empty workspace, embedding and speech settings to hand to the AI service."""
     return {name: environ[name] for name in LANGUAGE_SETTINGS if environ.get(name)}
 
 

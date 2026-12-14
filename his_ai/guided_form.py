@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
+from .field_glossary import meaning
 from .his_adapter import match_option
 
 WORKFLOW = "guided_form"
@@ -29,7 +30,12 @@ DONE_RE = re.compile(
     re.IGNORECASE,
 )
 HELP_RE = re.compile(r"^(?:explain this field|what is this field|help|is field ka matlab)[.?!]?$", re.IGNORECASE)
-CONTINUE_RE = re.compile(r"^(?:continue|resume|start filling|shuru karo)[.!]?$", re.IGNORECASE)
+# Also the words that bring back a cancelled form ("Resume form"); see ``WorkspaceStore.resume_workflow_state``.
+CONTINUE_RE = re.compile(
+    r"^(?:continue|resume|start filling|shuru karo|(?:resume|continue)\s+(?:the\s+|my\s+)?(?:form|filling|workflow)|"
+    r"form\s+(?:continue|resume|phir\s+se\s+shuru)\s+karo)[.!]?$",
+    re.IGNORECASE,
+)
 # A question about the field (its meaning, its options) sent while the assistant waits for a value. Owner test
 # 2026-12-09: "Packing/Conversion Factor , what is this means" and "give me salt list" were saved as values.
 ASKS_ABOUT_FIELD_RE = re.compile(
@@ -43,7 +49,10 @@ _FILL_SCREEN_RE = re.compile(
     r"\bhelp\s+me\s+(?:fill|complete)\b|\b(?:form|screen)\s+(?:bharo|bhar\s+do|fill\s+karo)\b|"
     r"\bis\s+(?:form|screen)\s+ko\s+(?:bharo|bhar\s+do|fill\s+karo)\b|"
     # "fill all above detail on my vendor page form", "fill it on the form" (owner's vendor chat, 2026-12-09)
-    r"\bfill\b(?:\s+\w+){0,6}?\s+(?:on|in|into)\s+(?:the\s+|my\s+|this\s+)?(?:\w+\s+){0,2}(?:form|screen|page)\b",
+    r"\bfill\b(?:\s+\w+){0,6}?\s+(?:on|in|into)\s+(?:the\s+|my\s+|this\s+)?(?:\w+\s+){0,2}(?:form|screen|page)\b|"
+    # "start filling my missing field", "fill the remaining fields" (owner's vendor chat, 2026-12-10)
+    r"\bfill(?:ing)?\s+(?:in\s+)?(?:all\s+)?(?:the\s+|my\s+)?(?:missing|remaining|empty|baaki|baki)\s+"
+    r"(?:fields?|details?)\b",
     re.IGNORECASE,
 )
 # "open vendor master and add this": the screen is named after "open".
@@ -149,6 +158,23 @@ def _object_words(question: str) -> list[str]:
         if len(out) == 4:
             break
     return out
+
+
+def name_in_request(question: str, title: str) -> str:
+    """The name typed after the screen in "add new vendor guru medico" ("guru medico"), else ""."""
+    m = _ADD_OBJECT_RE.search(question)
+    raw = (m.group("obj") or m.group("obj2") or "") if m else ""
+    title_words = {_singular(w) for w in _words(title)} | _TITLE_FILLER
+    parts = raw.split()
+    while parts and (_singular(parts[0].casefold()) in title_words or parts[0].casefold() in _LEADING_SKIP):
+        parts = parts[1:]
+    name: list[str] = []
+    for part in parts:
+        if part.casefold() in _OBJECT_STOP or any(ch.isdigit() for ch in part):
+            break
+        name.append(part)
+    text = " ".join(name).strip(" ,.-")
+    return text if len(text) >= 2 and len(name) < len(raw.split()) else ""
 
 
 _REQUEST_WORDS = frozenset({
@@ -300,12 +326,16 @@ def validate_answer(fld: FormField, raw: str, rules: Sequence[str] = ()) -> tupl
 
     ``rules`` are the screen's own HIS validation messages for this field, from its screen guide.
     """
-    text = raw.strip().strip('"').strip()
+    # A spoken answer ends with the sentence's full stop ("880-880-5046.", voice test 2026-12-12): not part of it.
+    text = raw.strip().strip('"').strip().rstrip(".!?").rstrip()
     if not text:
         return None, "Please type a value.", []
     if len(text) > 200:
         return None, "That is longer than an HIS field accepts (200 characters).", []
     label = fld.label.casefold()
+    if re.search(r"\bname\b", label) and not re.search(r"[a-z]", text, re.IGNORECASE):
+        # A phone number sent while the name was asked (live replay 2026-12-10) must not become the name.
+        return None, f"{fld.label} should be a name, not a number. Please type the {fld.label}.", []
     if fld.options:
         match, candidates = match_option(text, list(enumerate(fld.options)))
         if match is not None:
@@ -357,7 +387,80 @@ def parse_labelled_values(text: str, fields: list[FormField]) -> dict[str, str]:
         m = re.match(r"\s*([^:=]{2,60}?)\s*[:=]\s*(.+?)\s*$", part)
         if m and (label := by_norm.get(_norm_label(m.group(1)))):
             out[label] = m.group(2)
+        elif (said := _SAID_VALUE_RE.match(part)) and (label := _label_named(said.group("label"), fields)):
+            out[label] = said.group("value")
     return out
+
+
+# "contact 9876500099 gstin 09AAA..." (owner 2026-12-11): field words typed inline, without colons. Each short word
+# names the fields whose label holds one of the stems; it counts only when exactly one field on the screen fits.
+_INLINE_ALIASES: dict[str, tuple[str, ...]] = {
+    "contact": ("contact", "mobile", "phone"), "mobile": ("contact", "mobile", "phone"),
+    "phone": ("contact", "mobile", "phone"), "cell": ("contact", "mobile", "phone"),
+    "gst": ("gst",), "gstin": ("gst",), "dl": ("licen",), "drug": ("licen",), "licence": ("licen",),
+    "license": ("licen",), "email": ("mail",), "e-mail": ("mail",), "mail": ("mail",), "name": ("name",),
+    "pincode": ("pin",), "pin": ("pin",), "address": ("address",), "credit": ("credit",),
+}
+# Words between a field word and its value ("contact no 98...", "gstin: 09...", "name is ...").
+_INLINE_FILLER = frozenset({"no", "no.", "num", "number", "is", "hai", ":", "-", "=", "id", "days", "code"})
+_INLINE_TOKEN_RE = re.compile(r"[^\s,;]+")
+
+
+def _inline_field(word: str, fields: Sequence[FormField]) -> str | None:
+    stems = _INLINE_ALIASES.get(word.casefold().strip(":=.-"))
+    if not stems:
+        return None
+    named = [f.label for f in fields if any(stem in _norm_label(f.label) for stem in stems)]
+    return named[0] if len(named) == 1 else None
+
+
+def parse_inline_values(text: str, fields: Sequence[FormField]) -> tuple[dict[str, str], int]:
+    """Values after field words typed inline, and where the first field word starts (len(text) when none).
+
+    "add new vendor Test Pharma contact 9876500099 gstin 09AAA..." -> Contact Number and GSTIN Number; the text before
+    "contact" is the request (the name is read from it, see ``name_in_request``).
+    """
+    tokens = [(m.group(0), m.start()) for m in _INLINE_TOKEN_RE.finditer(text)]
+    marks: list[tuple[int, int, str, int]] = []  # (first token, last token, label, char start)
+    for i, (word, start) in enumerate(tokens):
+        label = _inline_field(word, fields)
+        if label is None:
+            continue
+        if marks and marks[-1][2] == label and marks[-1][1] == i - 1:
+            marks[-1] = (marks[-1][0], i, label, marks[-1][3])  # "drug licence": one field word
+        else:
+            marks.append((i, i, label, start))
+    out: dict[str, str] = {}
+    first = len(text)
+    for n, (_, last, label, start) in enumerate(marks):
+        end = marks[n + 1][0] if n + 1 < len(marks) else len(tokens)
+        j = last + 1
+        while j < end and tokens[j][0].casefold() in _INLINE_FILLER:
+            j += 1
+        value = " ".join(word for word, _ in tokens[j:end]).strip(" .:-=")
+        value = re.sub(r"\s+(?:and|aur)$", "", value, flags=re.IGNORECASE)
+        if value and label not in out:
+            out[label] = value
+            first = min(first, start)
+    return out, first
+
+
+# "add drug licence is 40G", "set credit days to 30": a field named in words, then its value.
+_SAID_VALUE_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:(?:add|set|enter|fill|put|update|change|make)\s+)?(?:the\s+|my\s+)?"
+    r"(?P<label>[a-z][a-z .()/]{1,40}?)\s+(?:is|as|to|hai|=)\s+(?P<value>\S.*?)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _label_named(phrase: str, fields: Sequence[FormField]) -> str | None:
+    """The one field whose label holds every word of ``phrase`` ("drug licence" -> "Drug Licence No.")."""
+    words = [w[:_LABEL_STEM] for w in _words(phrase) if len(w) >= 3]
+    if not words:
+        return None
+    named = [f.label for f in fields
+             if all(w in {lw[:_LABEL_STEM] for lw in _words(f.label)} for w in words)]
+    return named[0] if len(named) == 1 else None
 
 
 # "contect:8808805048", "contact no - 8808805048": a short label typed before the value of the field being asked.
@@ -467,7 +570,7 @@ def _checking_lines(collected: Mapping[str, Any], hi: bool) -> str:
     pending = [k for k in collected.get("__unconfirmed") or [] if k in collected]
     if not pending:
         return ""
-    head = ("Dropdown mein bheja, screen par check kar raha hoon (option na mila to khali rahega):\n" if hi else
+    head = ("Dropdown mein bheja, screen par check kar rahi hoon (option na mila to khali rahega):\n" if hi else
             "Sent to the dropdown, checking on screen (it stays empty if it is not one of the options):\n")
     return head + "\n".join(f"- **{k}:** {collected[k]}" for k in pending)
 
@@ -477,6 +580,19 @@ def _save_button(ui_context: Mapping[str, Any] | None) -> str:
         if _SAVE_BUTTON_RE.search(str(label)):
             return str(label)
     return "Save"
+
+
+_ADD_REQUEST_RE = re.compile(r"^\s*(?:please\s+)?(?:add|create|new|register|make|naya|nayi)\b", re.IGNORECASE)
+_NEW_BUTTON_RE = re.compile(r"^\+?\s*(?:new|add)\b", re.IGNORECASE)
+
+
+def _new_record_button(ui_context: Mapping[str, Any] | None) -> str | None:
+    """The screen's own "New Vendor" / "Add New User" button, which clears the form for a new record."""
+    for label in (ui_context or {}).get("visibleButtons") or []:
+        text = str(label).strip()
+        if _NEW_BUTTON_RE.match(text) and len(text) <= 40:
+            return text
+    return None
 
 
 def _next_field(fields: list[FormField], collected: Mapping[str, Any]) -> FormField | None:
@@ -548,7 +664,7 @@ def advance(
                 state=collected, stage="awaiting_form",
             )
         return GuidedTurn(
-            answer=(f"**{title}** khol raha hoon. Screen ke fields dekh kar ek-ek karke poochhunga." if hi else
+            answer=(f"**{title}** khol rahi hoon. Screen ke fields dekh kar ek-ek karke poochhungi." if hi else
                     f"Opening **{title}**. I'll read its fields and ask you for them one by one."),
             ui_actions=[{"type": "navigate", "route": route, "title": title}],
             follow_ups=["Cancel workflow"],
@@ -581,6 +697,15 @@ def advance(
     retry_choices: list[str] = []
     text = question.strip()
     initial = str(collected.pop("__initialText", "") or "")
+    # A new record starts from a clean form: the screen may still hold a record opened for editing (live test
+    # 2026-12-11, vendor rrb in edit mode), which Update would overwrite. Its own "New ..." button only clears it,
+    # so the snapshot's "filled" flags (the old record) no longer apply.
+    new_button = (_new_record_button(ui_context)
+                  if (active is None or initial) and _ADD_REQUEST_RE.match(initial or text) else None)
+    if new_button:
+        # Text boxes are emptied; dropdowns go back to their defaults (Status: Active), so they stay filled.
+        fields = [f if f.field_type == "dropdown" else replace(f, filled=False) for f in fields]
+        by_label = {f.label: f for f in fields}
     finish = bool(DONE_RE.match(text))
     help_requested = bool(HELP_RE.match(text))
     if not help_requested and expected in by_label and not initial and ASKS_ABOUT_FIELD_RE.search(text):
@@ -603,10 +728,20 @@ def advance(
             notes.append(error)
             retry_choices.extend(c for c in choices if c not in retry_choices)
 
-    for source in (extracted or {}, parse_labelled_values(initial or text, fields)):
+    inline, first_mention = parse_inline_values(initial or text, fields) if (initial or active is None) else ({}, 0)
+    for source in (extracted or {}, parse_labelled_values(initial or text, fields), inline):
         for label, raw in source.items():
             if label in by_label and label not in newly:
                 accept(label, raw)
+    # "add new vendor guru medico": the words after the screen are the name, for the screen's one name field.
+    # The name stops at the first field word ("... Test Pharma contact 98..." -> "Test Pharma").
+    request = (initial or (text if active is None else ""))[:first_mention] if inline else (
+        initial or (text if active is None else ""))
+    name_fields = [f.label for f in fields
+                   if f.required and not f.filled and re.search(r"\bname\b", f.label, re.IGNORECASE)]
+    if (request and len(name_fields) == 1 and name_fields[0] not in newly and name_fields[0] not in collected
+            and (typed := name_in_request(request, title))):
+        accept(name_fields[0], typed)
 
     if expected in by_label and not finish and not help_requested and not CONTINUE_RE.match(text) and not newly:
         if SKIP_RE.match(text):
@@ -622,6 +757,8 @@ def advance(
         collected["__unconfirmed"] = unconfirmed
     missing = _missing_required(fields, collected)
     fill = [{"type": "fill_fields", "fields": newly}] if newly else []
+    if fill and new_button:
+        fill = [{"type": "click_button", "label": new_button}, *fill]
     nav = [{"type": "navigate", "route": route, "title": title}] if current_route != route else []
 
     if finish and missing:
@@ -658,6 +795,8 @@ def advance(
         # Explain the field the question names ("Packing/Conversion Factor, what is this?"), else the one asked.
         about = _named_field(text, fields) or nxt
         info = [f"**{about.label}** · {'required' if about.required else 'optional'} · {about.field_type}"]
+        if explained := meaning(about.label, language):
+            info.append(explained)
         if about.hint:
             info.append(f"Hint on screen: {about.hint}")
         if rules.get(about.label):

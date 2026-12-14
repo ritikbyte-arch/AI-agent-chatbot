@@ -10,6 +10,9 @@ param(
     [int]$FrontendPort = 5173,
     [int]$ModelPort = 18080,
     [int]$EmbeddingPort = 18081,
+    [int]$SpeechPort = 18082,
+    [int]$HindiSpeechPort = 18083,
+    [int]$TranslationPort = 18084,
     [string]$ModelId = 'qwen3-4b-instruct',
     [string]$GeminiApiKey = '',
     [string]$GeminiModel = 'gemini-3.5-flash-lite',
@@ -106,6 +109,9 @@ if ($env:GEMINI_API_KEY) {
     Write-Host "Gemini API provider enabled ($($env:GEMINI_MODEL))." -ForegroundColor Green
 } elseif ($localModelHealthy) {
     $env:AI_NATIVE_ANSWER_PROVIDER = 'private'
+    # AI_NATIVE_MODEL_CONCURRENCY stays at its default of 1 for the private model. Load test 2026-12-12 on the Arc
+    # iGPU: 2 answers at once gave 1.8 answers/min at 10 users (timeouts), 1 at a time gave 6.7 (docs\17 section 7.4).
+    # The model server's 2 slots still help: the intent and agent prompts each keep their own cache.
 } else {
     # The service still starts, so an administrator can choose Gemini, OpenAI or Claude in HIS AI Administration > AI Model.
     Write-Warning "No local model on port $ModelPort and no GEMINI_API_KEY. Start .\scripts\Start-LocalModel.ps1, or choose a cloud provider in HIS AI Administration > AI Model."
@@ -121,11 +127,58 @@ if ($EmbeddingPort -gt 0 -and -not $env:AI_EMBEDDING_URL) {
         $probe = Invoke-WebRequest -Uri "http://127.0.0.1:$EmbeddingPort/health" -UseBasicParsing -TimeoutSec 2
         if ($probe.StatusCode -eq 200) {
             $env:AI_EMBEDDING_URL = "http://127.0.0.1:$EmbeddingPort"
-            $env:AI_EMBEDDING_MODEL = 'bge-m3'
-            Write-Host "Embedding model detected on http://127.0.0.1:$EmbeddingPort (bge-m3)." -ForegroundColor Green
+            # The NPU server names its model (bge-m3-ov) so its vectors are cached apart from llama.cpp's.
+            $name = 'bge-m3'
+            try { $reported = ($probe.Content | ConvertFrom-Json).model } catch { $reported = $null }
+            if ($reported -match '^[A-Za-z0-9._-]{1,64}$') { $name = $reported }
+            $env:AI_EMBEDDING_MODEL = $name
+            Write-Host "Embedding model detected on http://127.0.0.1:$EmbeddingPort ($name)." -ForegroundColor Green
         }
     } catch {
         Write-Host "No embedding server on port $EmbeddingPort; search uses words and the concept map only." -ForegroundColor Yellow
+    }
+}
+
+# Voice chat turns on when the private speech server (scripts\Start-SpeechModel.ps1) is running. whisper-server has
+# no /health route, so any HTTP answer on the port counts as running.
+if ($SpeechPort -gt 0 -and -not $env:AI_SPEECH_URL) {
+    try {
+        $client = New-Object System.Net.Sockets.TcpClient
+        $client.Connect('127.0.0.1', $SpeechPort)
+        $client.Close()
+        $env:AI_SPEECH_URL = "http://127.0.0.1:$SpeechPort"
+        Write-Host "Speech model detected on http://127.0.0.1:$SpeechPort (voice chat on)." -ForegroundColor Green
+    } catch {
+        Write-Host "No speech server on port $SpeechPort; voice chat is off. Start .\scripts\Start-SpeechModel.ps1 to turn it on." -ForegroundColor Yellow
+    }
+}
+
+# Hindi chat (docs\28_Voice_Chat.md): the translation server makes typed Hindi work; the Hindi speech server adds
+# spoken Hindi. Both optional; without translation a Hindi chat answers in English with a note.
+function Test-LocalPort([int]$Port) {
+    try {
+        $client = New-Object System.Net.Sockets.TcpClient
+        $client.Connect('127.0.0.1', $Port)
+        $client.Close()
+        return $true
+    } catch {
+        return $false
+    }
+}
+if ($TranslationPort -gt 0 -and -not $env:AI_TRANSLATION_URL) {
+    if (Test-LocalPort $TranslationPort) {
+        $env:AI_TRANSLATION_URL = "http://127.0.0.1:$TranslationPort"
+        Write-Host "Translation model detected on http://127.0.0.1:$TranslationPort (Hindi chat on)." -ForegroundColor Green
+    } else {
+        Write-Host "No translation server on port $TranslationPort; Hindi chats answer in English. Start .\scripts\Start-TranslationModel.ps1 to turn Hindi on." -ForegroundColor Yellow
+    }
+}
+if ($HindiSpeechPort -gt 0 -and -not $env:AI_SPEECH_URL_HI) {
+    if (Test-LocalPort $HindiSpeechPort) {
+        $env:AI_SPEECH_URL_HI = "http://127.0.0.1:$HindiSpeechPort"
+        Write-Host "Hindi speech model detected on http://127.0.0.1:$HindiSpeechPort (Hindi voice on)." -ForegroundColor Green
+    } else {
+        Write-Host "No Hindi speech server on port $HindiSpeechPort; Hindi voice is off. Start .\scripts\Start-SpeechModel.ps1 -Language hi to turn it on." -ForegroundColor Yellow
     }
 }
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from his_ai.guided_form import (
@@ -453,3 +454,90 @@ def test_save_it_lists_the_required_fields_still_empty_instead_of_becoming_a_val
                     current_route="vendor-master", ui_context=screen,
                     active={"__title": "Vendor Master", "__expectedField": "GSTIN Number"})
         assert "still empty: GSTIN Number" in t.answer and "15-character" not in t.answer, text
+
+
+# ---------------- Values typed inline, no colons (owner 2026-12-11, video-style agent) ----------------
+
+LIVE_VENDOR_SCREEN: dict[str, Any] = {
+    "screenTitle": "Medical Vendor Master",
+    "visibleFields": [
+        {"label": "Vendor Name", "required": True, "fieldType": "text"},
+        {"label": "Contact Number", "required": True, "fieldType": "tel"},
+        {"label": "Email", "required": False, "fieldType": "email"},
+        {"label": "Drug Licence No.", "required": True, "fieldType": "text"},
+        {"label": "GSTIN Number", "required": True, "fieldType": "text"},
+        {"label": "Status", "required": True, "fieldType": "dropdown", "options": ["Active", "Inactive"],
+         "filled": True},
+    ],
+    "visibleButtons": ["Save", "New Vendor", "View Vendors"],
+}
+ALL_VALUES = {"Vendor Name": "Test Pharma", "Contact Number": "9876500099", "GSTIN Number": "09AAACS1234A1Z5",
+              "Drug Licence No.": "20B-UP-77"}
+
+
+def _store_fill(question: str) -> tuple[dict[str, Any], list[Any]]:
+    from tests.test_vendor_tools import STORE_KEEPER, _app_transport
+    model = FakeChatModel(["MODEL ANSWER"])
+    with TestClient(app_with(model, _app_transport([]))) as client:
+        body = chat(client, question, headers=STORE_KEEPER, contextRoute="vendor-master",
+                    uiContext=LIVE_VENDOR_SCREEN)
+    fills: dict[str, Any] = {}
+    for action in body.get("uiActions") or []:
+        if action["type"] == "fill_fields":
+            fills.update(action["fields"])
+    return fills, model.calls
+
+
+@pytest.mark.parametrize("question", [
+    "add new vendor Test Pharma contact 9876500099 gstin 09AAACS1234A1Z5 dl 20B-UP-77",
+    "add new vendor Test Pharma, contact no 9876500099, GSTIN 09AAACS1234A1Z5, drug licence 20B-UP-77",
+    # No "add": the details alone are a new vendor (doc 26 §2a: this went to the model and filled nothing).
+    "vendor Test Pharma contact 9876500099 gstin 09AAACS1234A1Z5 DL 20B-UP-77",
+    "new vendor name Test Pharma mobile 9876500099 gst 09AAACS1234A1Z5 licence no 20B-UP-77",
+])
+def test_vendor_details_typed_in_one_message_are_all_filled_on_screen(question: str):
+    fills, model_calls = _store_fill(question)
+    assert fills == ALL_VALUES
+    assert model_calls == []
+
+
+def test_a_question_about_a_vendor_is_not_taken_for_new_details():
+    assert normalize_his_typos("vendor SRP Group contact number kya hai?") == "vendor SRP Group contact number kya hai?"
+    assert normalize_his_typos("change vendor SRP Group contact 9876500099 gstin 09AAACS1234A1Z5").startswith("change")
+
+
+def test_a_new_vendor_clears_the_form_first_so_an_open_edit_is_never_overwritten():
+    # Live test 2026-12-11: after "change contact of vendor rrb", the form stayed in rrb's edit mode (button
+    # "Update"); filling a new vendor there would have renamed rrb on Update. "New Vendor" only clears the form.
+    from tests.test_vendor_tools import STORE_KEEPER, _app_transport
+    with TestClient(app_with(FakeChatModel([]), _app_transport([]))) as client:
+        body = chat(client, "add new vendor Test Pharma contact 9876500099", headers=STORE_KEEPER,
+                    contextRoute="vendor-master", uiContext=LIVE_VENDOR_SCREEN)
+    kinds = [(a["type"], a.get("label")) for a in body["uiActions"]]
+    assert kinds[0] == ("click_button", "New Vendor")
+    assert kinds[1][0] == "fill_fields"
+
+
+def test_later_answers_in_the_form_do_not_clear_it_again():
+    from tests.test_vendor_tools import STORE_KEEPER, _app_transport
+    with TestClient(app_with(FakeChatModel([]), _app_transport([]))) as client:
+        first = chat(client, "add new vendor Test Pharma", headers=STORE_KEEPER, contextRoute="vendor-master",
+                     uiContext=LIVE_VENDOR_SCREEN)
+        screen = {**LIVE_VENDOR_SCREEN, "visibleFields": [
+            {**f, "filled": True} if f["label"] == "Vendor Name" else f for f in LIVE_VENDOR_SCREEN["visibleFields"]]}
+        second = chat(client, "9876500099", headers=STORE_KEEPER, contextRoute="vendor-master", uiContext=screen,
+                      conversationId=first["conversationId"])
+    assert all(a["type"] != "click_button" for a in second["uiActions"])
+
+
+def test_a_cleared_form_counts_as_empty_so_the_new_name_is_filled():
+    # Live test 2026-12-11: the snapshot still showed rrb's name (edit mode), so "Test Pharma" was not filled.
+    from tests.test_vendor_tools import STORE_KEEPER, _app_transport
+    stale = {**LIVE_VENDOR_SCREEN, "visibleFields": [
+        {**f, "filled": True} for f in LIVE_VENDOR_SCREEN["visibleFields"]]}
+    with TestClient(app_with(FakeChatModel([]), _app_transport([]))) as client:
+        body = chat(client, "vendor Test Pharma contact 9876500099 gstin 09AAACS1234A1Z5 DL 20B-UP-77",
+                    headers=STORE_KEEPER, contextRoute="vendor-master", uiContext=stale)
+    assert body["uiActions"][0] == {"type": "click_button", "label": "New Vendor"}
+    assert body["uiActions"][1]["fields"] == ALL_VALUES
+    assert "Status" not in body["answer"]  # a cleared form keeps its dropdown defaults (Status: Active)

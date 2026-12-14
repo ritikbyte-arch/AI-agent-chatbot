@@ -21,7 +21,8 @@ from .workspace_store import WorkspaceStore
 
 # Disallow blindly auto-clicking final Save/Submit/Delete buttons in the browser DOM (HITL safety)
 _BLOCKED_BUTTON_RE = re.compile(
-    r"\b(?:save|submit|create new|update user|delete|remove|post|approve|confirm|reject|cancel|pay)\b",
+    # "create" alone: a new-record form submits with "Create" (screen rules); opening one is "New / Add ...".
+    r"\b(?:save|submit|create|update|delete|remove|post|approve|confirm|reject|cancel|pay)\b",
     re.IGNORECASE,
 )
 _SAFE_ROW_ACTION_RE = re.compile(
@@ -45,6 +46,21 @@ USER_EDIT_RE = re.compile(
     r"\b(?:update|change|rename)\s+(?:their|his|her)?\s*(?:user\s*name|username|first\s*name|name|email|contact|mobile|status)\b",
     re.IGNORECASE,
 )
+# "change contact number of vendor X": a vendor edit for the vendor desk, never a User Master edit (live 2026-12-11).
+_NAMES_VENDOR_RE = re.compile(r"\b(?:vend[eao]rs?|suppliers?)\b", re.IGNORECASE)
+
+
+_NAMES_USER_RE = re.compile(r"\b(?:users?|staff|account|profile|user\s*name|username)\b", re.IGNORECASE)
+
+
+def is_user_edit(text: str, *, vendor_context: bool = False) -> bool:
+    """A User Master edit. Right after a vendor was shown, only when the user says "user" (owner's chat 2026-12-12:
+    "and update mobile no also" about the vendor opened User Master)."""
+    if vendor_context and not _NAMES_USER_RE.search(text):
+        return False
+    return bool(USER_EDIT_RE.search(text)) and not _NAMES_VENDOR_RE.search(text)
+
+
 PATIENT_WORKFLOW_RE = re.compile(
     r"\b(?:register(?:\s+(?:a|an|this|the|new))*\s+patient|new\s+patient\s+register|patient\s+(?:register|add)(?:\s+karo)?|"
     r"create(?:\s+(?:a|an|this|the|new))*\s+patient|fill(?:\s+(?:a|the|new))*\s+patient|"
@@ -52,6 +68,26 @@ PATIENT_WORKFLOW_RE = re.compile(
     r"proceed\s+with\s+registering\b)",
     re.IGNORECASE,
 )
+
+
+# "vendor SRP Group contact 98... GSTIN 09..." with no "add": the details of a new vendor (doc 26 §2a; it went to the
+# model, ~60 s, and filled nothing). Two or more field words and an ID-like value, no question, no change verb.
+_NEW_VENDOR_DETAILS_RE = re.compile(
+    r"^\s*(?:new\s+)?(?:vend[eao]r|supplier)\s+(?!(?:list|lists|details?|ka|ki|ke|ko|kaun|kaunsa|which|wala)\b)",
+    re.IGNORECASE)
+_DETAIL_WORD_RE = re.compile(r"\b(?:contact|mobile|phone|gst(?:in)?|dl|licen[cs]e|e-?mail)\b", re.IGNORECASE)
+_NOT_NEW_DETAILS_RE = re.compile(
+    r"\?|\b(?:kya|what|which|show|list|change|update|edit|set|correct|delete|deactivate|activate|batao|dikhao)\b",
+    re.IGNORECASE)
+
+
+def as_new_vendor_request(text: str) -> str:
+    """'vendor X contact 98... gstin 09...' -> 'add new vendor X contact ...'; anything else unchanged."""
+    detail_words = {m.group(0).casefold() for m in _DETAIL_WORD_RE.finditer(text)}
+    if (_NEW_VENDOR_DETAILS_RE.match(text) and len(detail_words) >= 2
+            and re.search(r"\d{6,}|\b\d{2}[A-Za-z]{5}\d", text) and not _NOT_NEW_DETAILS_RE.search(text)):
+        return "add new " + re.sub(r"^\s*new\s+", "", text, flags=re.IGNORECASE)
+    return text
 
 
 def normalize_his_typos(text: str) -> str:
@@ -68,7 +104,7 @@ def normalize_his_typos(text: str) -> str:
     out = text
     for pat, sub in replacements:
         out = re.sub(pat, sub, out, flags=re.IGNORECASE)
-    return out
+    return as_new_vendor_request(out)
 SKIP_STEP_RE = re.compile(r"^(?:skip|pass|next|none|n/a|skip this|chhodo|aage badho|skip optional)$", re.IGNORECASE)
 FIELD_HELP_IN_WF_RE = re.compile(
     r"^(?:explain this field|what is this field|help|tell me about)\b|"
@@ -126,7 +162,8 @@ def sanitize_ui_actions(actions: list[dict[str, Any]] | None, authorized_routes:
     if not actions:
         return []
     safe: list[dict[str, Any]] = []
-    for act in actions[:8]:
+    # 12: a Purchase Order is navigate + vendor + up to 8 item rows (po_desk.MAX_ROWS).
+    for act in actions[:12]:
         if not isinstance(act, dict):
             continue
         kind = str(act.get("type") or "").strip().lower()
@@ -160,6 +197,19 @@ def sanitize_ui_actions(actions: list[dict[str, Any]] | None, authorized_routes:
                         cleaned[key] = val
                 if cleaned:
                     safe.append({"type": "fill_fields", "fields": cleaned})
+        elif kind == "fill_row":
+            # One item row added through the screen's own item search, then its cells filled (never saved).
+            item = str(act.get("item") or "").strip()[:80]
+            raw_values = act.get("values")
+            values: dict[str, str] = {}
+            if isinstance(raw_values, dict):
+                for k, v in list(raw_values.items())[:6]:
+                    key = str(k).strip()[:40]
+                    val = str(v).strip()[:20]
+                    if key and val and "password" not in key.casefold():
+                        values[key] = val
+            if item:
+                safe.append({"type": "fill_row", "item": item, "values": values})
     return safe
 
 
@@ -593,6 +643,22 @@ def requires_guided_form(question: str) -> bool:
     return bool(PATIENT_WORKFLOW_RE.search(norm_q))
 
 
+def resumes_cancelled_form(question: str, cancelled_route: str | None, current_route: str | None,
+                           ui_context: dict[str, Any] | None) -> bool:
+    """True when a message brings back the form the user cancelled in this chat.
+
+    Either the resume words ("Resume form", "continue") or a value for one of that open screen's fields
+    ("add drug licence is 40G"), which after a cancel otherwise reached the model and was never filled.
+    """
+    if not cancelled_route:
+        return False
+    text = normalize_his_typos(question).strip()
+    if guided_form.CONTINUE_RE.match(text):
+        return True
+    return cancelled_route == current_route and bool(
+        guided_form.parse_labelled_values(text, guided_form.screen_fields(ui_context)))
+
+
 def starts_guided_form(
     question: str,
     current_route: str | None,
@@ -603,7 +669,8 @@ def starts_guided_form(
     if requires_guided_form(question):
         return True
     norm_q = normalize_his_typos(question)
-    if any(rx.search(norm_q) for rx in (ROLE_WORKFLOW_RE, USER_EDIT_RE, USER_WORKFLOW_RE, APPOINTMENT_WORKFLOW_RE)):
+    if is_user_edit(norm_q) or any(rx.search(norm_q) for rx in (ROLE_WORKFLOW_RE, USER_WORKFLOW_RE,
+                                                              APPOINTMENT_WORKFLOW_RE)):
         return False
     return guided_form.detect_form_target(norm_q, current_route, ui_context, authorized_routes) is not None
 
@@ -622,20 +689,32 @@ async def handle_interactive_workflow(
     intent: str,
     rag: Any = None,
     current_route: str | None = None,
+    vendor_context: bool = False,
 ) -> WorkflowOutcome:
     """Detect or continue a multi-turn HITL UI + HIS execution workflow without trapping users."""
     norm_q = normalize_his_typos(question)
     active_state = store.get_workflow_state(conv_id, scope_key) if conv_id else None
 
     if active_state and CANCEL_WORKFLOW_RE.match(norm_q.strip()):
+        # A screen form is kept as cancelled, not deleted: "Resume form" carries on where it stopped (owner's chat
+        # 2026-12-10). The dedicated workflows read every message as a step answer, so they are still cleared.
+        resumable = active_state.get("workflow") == guided_form.WORKFLOW
         if conv_id:
-            store.clear_workflow_state(conv_id, scope_key)
+            if resumable:
+                store.cancel_workflow_state(conv_id, scope_key)
+            else:
+                store.clear_workflow_state(conv_id, scope_key)
+        if not resumable:
+            msg = ("Workflow cancel kar diya gaya hai. Ab aap naya task ya sawaal poochh sakte hain."
+                   if language == "hinglish" else
+                   "Current interactive workflow has been cancelled. Let me know what you'd like to do next.")
+            return WorkflowOutcome(handled=True, answer=msg, ui_actions=[], follow_ups=[])
         msg = (
-            "Workflow cancel kar diya gaya hai. Ab aap naya task ya sawaal poochh sakte hain."
+            "Form cancel kar diya. Jo bhara tha woh yaad hai: wapas shuru karne ke liye **Resume form** likhein."
             if language == "hinglish"
-            else "Current interactive workflow has been cancelled. Let me know what you'd like to do next."
+            else "Cancelled. I've kept what you filled: say **Resume form** to carry on where you stopped."
         )
-        return WorkflowOutcome(handled=True, answer=msg, ui_actions=[], follow_ups=[])
+        return WorkflowOutcome(handled=True, answer=msg, ui_actions=[], follow_ups=["Resume form"])
 
     # "What fields are mandatory there?" about the form being filled: answered from the screen or its HIS rules,
     # never by the model guessing (QA 2026-12-09). The form's state is left as it is.
@@ -653,14 +732,16 @@ async def handle_interactive_workflow(
     is_form_control = bool(active_state and (SKIP_STEP_RE.match(norm_q.strip()) or re.match(
         r"^(?:save(?:\s*/\s*confirm(?:\s+now)?)?|confirm(?:\s+now)?|ready to save|confirm\s*&\s*save|finish now)[.!]?$",
         norm_q.strip(), re.IGNORECASE)))
-    if intent in ("access_diagnostics", "calculation", "training") and not is_form_control:
+    # "add new vendor X ... gst 09..." reads as a GST calculation to the intent check; "add new" is a form request.
+    is_add_request = bool(re.match(r"^\s*(?:please\s+)?add\s+new\b", norm_q, re.IGNORECASE))
+    if intent in ("access_diagnostics", "calculation", "training") and not is_form_control and not is_add_request:
         return WorkflowOutcome(handled=False)
 
     workflow: str | None = None
     form_target: guided_form.FormTarget | None = None
     if ROLE_WORKFLOW_RE.search(norm_q) and "training" not in norm_q.casefold():
         workflow = "create_role"
-    elif USER_EDIT_RE.search(norm_q):
+    elif is_user_edit(norm_q, vendor_context=vendor_context):
         workflow = "edit_user"
     elif USER_WORKFLOW_RE.search(norm_q):
         workflow = "create_user_and_access"

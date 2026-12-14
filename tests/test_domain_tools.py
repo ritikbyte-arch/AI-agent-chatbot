@@ -141,7 +141,7 @@ def test_agent_offers_curated_tools_for_the_role_and_runs_them():
     assert not any(name.startswith("his_screen_") for name in offered)
     assert body["toolsUsed"] == ["get_screen_guide"]
     tool_msg = next(m for m in model.calls[1]["messages"] if m["role"] == "tool")
-    assert '"route": "stock-receiving"' in tool_msg["content"]
+    assert '"route":"stock-receiving"' in tool_msg["content"]  # compact model view (tool_view)
 
 
 def test_calculator_names_the_parameters_it_accepts_when_the_model_guesses_wrong():

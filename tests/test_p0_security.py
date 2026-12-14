@@ -222,3 +222,33 @@ def test_valid_arguments_are_normalized_before_execution():
     result = asyncio.run(registry.execute_read_or_calc(
         "get_pharmacy_stock_and_expiry", {"search": "", "expiring_within_days": "60"}, scope))
     assert result["ok"] is True
+
+
+# ---------------- Audit of the chat "Press Save" click (doc 29 §6.1) ----------------
+
+def test_a_chat_save_click_is_audited_with_labels_only():
+    from fastapi.testclient import TestClient
+
+    from tests.test_agent_loop import FakeChatModel, app_with
+    from tests.test_vendor_tools import STORE_ADMIN, _app_transport
+
+    app = app_with(FakeChatModel([]), _app_transport([]))
+    with TestClient(app) as client:
+        body = {"branchId": 1, "roleId": 5101, "route": "vendor-master", "label": "Update", "outcome": "pressed"}
+        ok = client.post("/internal/workspace/audit/screen-save", headers=STORE_ADMIN, json=body)
+        assert ok.status_code == 200
+        done = client.post("/internal/workspace/audit/screen-save", headers=STORE_ADMIN,
+                           json=body | {"outcome": "his_success"})
+        assert done.status_code == 200
+        # a screen outside the role, an unknown label and free text are all refused
+        assert client.post("/internal/workspace/audit/screen-save", headers=STORE_ADMIN,
+                           json=body | {"route": "role-master"}).status_code == 403
+        assert client.post("/internal/workspace/audit/screen-save", headers=STORE_ADMIN,
+                           json=body | {"label": "Delete"}).status_code == 400
+        assert client.post("/internal/workspace/audit/screen-save", headers=STORE_ADMIN,
+                           json=body | {"route": "vendor master'; drop"}).status_code == 400
+        assert client.post("/internal/workspace/audit/screen-save", json=body).status_code == 401
+        logs = app.state.workspace_store.recent_audit_logs(limit=5)
+    saves = [entry for entry in logs if entry["eventType"] == "screen_save"]
+    assert [s["outcome"] for s in saves] == ["his_success", "pressed"]
+    assert saves[0]["tools"] == ["Update"] and saves[0]["intent"] == "vendor-master"

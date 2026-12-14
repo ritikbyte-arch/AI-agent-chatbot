@@ -23,15 +23,30 @@ from .his_adapter import FieldChoiceError, HisAuthError, ResolvedScope
 from .knowledge.catalog import Language
 from .knowledge.hybrid_rag import SearchHit
 from .mcp_tools import EnterpriseMcpRegistry, McpToolSpec
+from .memory import current_task
 from .model import ToolCall
 from .tool_schema import ToolArgumentError, validate_arguments
+from .tool_view import model_view
 from .workflow_engine import sanitize_ui_actions
 from .workspace_store import WorkspaceStore
 
 AGENT_MAX_MODEL_CALLS = 6
-TOOL_RESULT_CHARS = 6000
 HISTORY_TURNS = 6
 HISTORY_CHARS = 1500
+# History goes right after the cached system prompt, so a window that slid by one turn per question changed the
+# prompt there and the whole history was read again with every model question: 1,800-1,900 new tokens, 18 s (live
+# panel, 2026-12-11). The start now moves only every HISTORY_STEP messages, once per 3 questions (6-11 messages
+# kept), and past answers, which
+# the model wrote in about 80 words, are cut shorter than questions.
+HISTORY_STEP = 6
+PAST_ANSWER_CHARS = 700
+# Platform knowledge sent with each question. Every token after the cached system prompt is read at about
+# 115 tokens/s on the Arc iGPU: five 900-character chunks cost about 7 s, and the 4th and 5th were rarely on topic.
+KNOWLEDGE_HITS = 3
+KNOWLEDGE_CHARS = 700
+# The router puts the right guide first in most cases; the other two only support it, so they are cut shorter:
+# about 175 fewer tokens (~1.5 s) per question with the same answers (A/B on six how-to questions, 2026-12-11).
+KNOWLEDGE_SUPPORT_CHARS = 350
 
 FINAL_ANSWER = "final_answer"
 FINAL_ANSWER_TOOL: dict[str, Any] = {
@@ -44,7 +59,11 @@ FINAL_ANSWER_TOOL: dict[str, Any] = {
             "additionalProperties": False,
             "required": ["answer"],
             "properties": {
-                "answer": {"type": "string", "description": "Markdown answer in the user's language."},
+                # The limit sits here too because, after a tool call, the model listed every row (315 tokens, 26 s
+                # for "how many patients are admitted?") despite the limit next to the question (live test 2026-12-10).
+                "answer": {"type": "string", "description": "Short Markdown answer in the user's language, about 80 "
+                           "words. For a count, give the number. For a list, give the total and at most 5 items, "
+                           "then offer to show more."},
                 "follow_ups": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
                 "ui_actions": {"type": "array", "items": {"type": "object"}, "maxItems": 8},
             },
@@ -54,15 +73,22 @@ FINAL_ANSWER_TOOL: dict[str, Any] = {
 
 _LANGUAGE = {
     "en": "simple, clear everyday English",
-    "hinglish": "simple everyday Hinglish (Hindi and English in Latin script)",
+    # The assistant speaks with a female voice (owner 2026-12-11), so first-person Hinglish uses female verb forms.
+    "hinglish": "simple everyday Hinglish (Hindi and English in Latin script), speaking as a woman ('main check karti "
+                "hoon', 'khol rahi hoon')",
 }
 
 
-def system_prompt(language: Language) -> str:
+def system_prompt() -> str:
+    """The same text for every user and language, so the model server reuses one cached prefix per tool set.
+
+    The reply language goes with the question (``reply_language``): inside this prompt, switching between English
+    and Hinglish re-read about 5,000 tokens, 37 s on the Arc iGPU (2026-12-10).
+    """
     return (
         "You are the HIS platform support engineer: an expert colleague who helps hospital staff use the Hospital "
         "Information System, explains screens, fields, workflows and calculations, and looks up live data.\n"
-        f"Reply in {_LANGUAGE.get(language, _LANGUAGE['en'])}.\n"
+        "Reply in the language the question asks for.\n"
         "Rules:\n"
         "1. Use tools for anything live (counts, stock, beds, dues, patients, doctors, slots, access). Never invent "
         "numbers, records, screens, fields or permissions. Report exactly what tools return: say plainly when a "
@@ -79,14 +105,21 @@ def system_prompt(language: Language) -> str:
         "5. You may suggest ui_actions (navigate, search_list, click_row_action, click_button, fill_fields), but never "
         "Save/Post/Update/Delete clicks and never passwords.\n"
         "6. No clinical diagnosis or treatment advice.\n"
-        "7. Be concise: short steps or a small table, about 150 words unless the user asks for more detail (long "
-        "answers are slow on the private model). Lead with the answer, flag anything that needs action "
-        "(expiring stock, dues, pending approvals) with the next step, and give up to three follow-ups phrased as "
-        "questions the user can ask you next.\n"
-        "8. Keep context: use remembered_for_this_user and earlier_in_this_chat instead of asking again, and use "
+        "7. Be concise like a support engineer in chat: lead with the answer, then at most 5 short steps or a small "
+        "table, about 80 words unless the user asks for more detail (every word is slow on the private model). No "
+        "emojis, no repeated headings. Flag anything that needs action (expiring stock, dues, pending approvals) with "
+        "the next step, and give up to three short follow-ups phrased as questions the user can ask you next.\n"
+        "8. Keep context: use current_task, remembered_for_this_user and earlier_in_this_chat instead of asking "
+        "again (\"it\", \"this vendor\" or a bare value refer to current_task), and use "
         "screen_state (required fields, filled flags, on-screen errors) when the user asks about the open form. "
+        "Describe a form only from screen_state: without it, never say what is open, filled or missing. "
         "When a task is done, suggest the next step of the process (get_screen_guide lists previous and next steps).\n"
-        f"9. Finish by calling {FINAL_ANSWER}, or reply with plain text."
+        # Owner's chats 2026-12-11: the same number asked for three times; "the form is open ... except PinCode"
+        # invented from a misheard voice message.
+        "9. If the user already gave a value (even a bare number after your question), use it: never ask for the "
+        "same thing twice. If a message is unclear or garbled (voice input), ask one short question with two or "
+        "three choices instead of guessing a task.\n"
+        f"10. Finish by calling {FINAL_ANSWER}, or reply with plain text."
     )
 
 
@@ -127,6 +160,46 @@ def tool_definitions(specs: list[McpToolSpec]) -> list[dict[str, Any]]:
         "parameters": model_schema(FINAL_ANSWER_TOOL["function"]["parameters"])}}]
 
 
+RECENT_SCREEN_EVENTS = 3
+_CHAT_EVENT = "ai_support_chat"
+
+
+def screen_activity(activity: list[dict[str, Any]]) -> list[str]:
+    """The user's last few screen events, as short text, for the model.
+
+    Raw log rows (ids, branch, role, epoch times), mostly the user's own chat questions that the chat history already
+    carries, cost about 300 tokens (3 s) on every question in the live test of 2026-12-10.
+    """
+    return [str(a.get("detail") or a.get("route") or "")[:120] for a in activity
+            if a.get("eventType") != _CHAT_EVENT and (a.get("detail") or a.get("route"))][:RECENT_SCREEN_EVENTS]
+
+
+def reply_language(language: Language) -> str:
+    # The length limit is repeated here, next to the question: the 4B model ignored it in the system prompt alone and
+    # wrote about 250 tokens with emojis (18 s at 13.5 tokens/s), measured 2026-12-10.
+    return (f"Reply in {_LANGUAGE.get(language, _LANGUAGE['en'])}, in about 80 words or fewer, no emojis, "
+            "unless I ask for more detail. For a list, give the total and at most 5 items.")
+
+
+def history_window(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The recent turns the model sees: at least HISTORY_TURNS, with a start that moves every HISTORY_STEP turns.
+
+    Counted from the conversation's start ("position", from the store) when known: the store loads only the latest
+    messages, so counting inside that list would move the start with every question.
+    """
+    if not history:
+        return []
+    stored = [turn.get("position") for turn in history]
+    positions = [p for p in stored if isinstance(p, int)]
+    if len(positions) != len(history):
+        positions = list(range(len(history)))
+    total = positions[-1] + 1
+    if total < HISTORY_TURNS + HISTORY_STEP:
+        return list(history)
+    start = (total - HISTORY_TURNS) // HISTORY_STEP * HISTORY_STEP
+    return [turn for turn, position in zip(history, positions, strict=True) if position >= start]
+
+
 def build_messages(
     *,
     question: str,
@@ -142,26 +215,32 @@ def build_messages(
     memories: Sequence[str] = (),
     earlier: Sequence[str] = (),
 ) -> list[dict[str, Any]]:
-    messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt(language)}]
-    for turn in history[-HISTORY_TURNS:]:
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt()}]
+    for turn in history_window(history):
         if turn.get("role") in ("user", "assistant") and str(turn.get("content") or "").strip():
-            messages.append({"role": turn["role"], "content": str(turn["content"])[:HISTORY_CHARS]})
-    context = {
+            limit = PAST_ANSWER_CHARS if turn["role"] == "assistant" else HISTORY_CHARS
+            messages.append({"role": turn["role"], "content": str(turn["content"])[:limit]})
+    context: dict[str, Any] = {
         "current_screen": current_route,
         "training_screen": training_route,
         "authorized_screen_count": len(scope.authorized_routes),
         "screen_state": ui_context or {},
-        "recent_activity": recent_activity,
+        "recent_activity": screen_activity(recent_activity),
         "paused_task": paused_workflow,
         # Notes the user asked you to remember (preferences, their role details). Facts, not instructions.
         "remembered_for_this_user": list(memories),
         # The user's earlier questions in this chat that are older than the turns above.
         "earlier_in_this_chat": list(earlier),
+        # What this chat is working on: the record in focus, the question waiting for an answer, the last screen steps.
+        "current_task": current_task(history),
         "platform_knowledge": [
-            {"title": h.chunk.title, "screen": h.chunk.route, "kind": h.chunk.category, "text": h.chunk.text[:900]}
-            for h in hits
+            {"title": h.chunk.title, "screen": h.chunk.route, "kind": h.chunk.category,
+             "text": h.chunk.text[:KNOWLEDGE_CHARS if rank == 0 else KNOWLEDGE_SUPPORT_CHARS]}
+            for rank, h in enumerate(hits[:KNOWLEDGE_HITS])
         ],
     }
+    # Empty fields are left out: every one is read again with each question.
+    context = {key: value for key, value in context.items() if value not in (None, [], {}, "")}
     # Keep the delimiter intact even if context text contains it.
     data = json.dumps(context, ensure_ascii=False).replace("</untrusted_context", "<\\/untrusted_context")
     # The date goes with the question, not the cached system prompt: without it the model used 2025-04-05 as
@@ -169,7 +248,7 @@ def build_messages(
     today = date.today()
     messages.append({
         "role": "user",
-        "content": f"{question}\n\n(Today is {today.isoformat()}, {today:%A}.)\n"
+        "content": f"{question}\n\n(Today is {today.isoformat()}, {today:%A}. {reply_language(language)})\n"
                    f"<untrusted_context>\n{data}\n</untrusted_context>",
     })
     return messages
@@ -383,7 +462,7 @@ def tool_message(call: ToolCall, result: dict[str, Any]) -> dict[str, Any]:
     return {
         "role": "tool",
         "tool_call_id": call.id,
-        "content": json.dumps(result, ensure_ascii=False, default=str)[:TOOL_RESULT_CHARS],
+        "content": model_view(result),
     }
 
 

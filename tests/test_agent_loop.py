@@ -313,7 +313,9 @@ def test_model_sees_compact_tool_schemas_while_the_server_keeps_full_validation(
     assert "/api/" not in text and "maxLength" not in text and "additionalProperties" not in text
     # Every tool is still offered, in a stable order, so the model server can reuse its prompt cache.
     assert [d["function"]["name"] for d in defs][:-1] == [s.name for s in specs]
-    assert len(text) < 16_500  # about 20,000 characters before compacting; a guard against schema bloat
+    # About 21,500 characters before compacting; a guard against schema bloat. 16,500 until the Vendor Master tools
+    # (2026-12-09, about 1,300 characters), which only roles with Vendor Master in their menu are sent.
+    assert len(text) < 18_000
 
 
 def test_guide_links_are_only_shown_when_clearly_on_topic():

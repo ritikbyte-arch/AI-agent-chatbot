@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from . import training
 from .domain_tools import DOMAIN_TOOLS, DomainTool, run_domain_tool
-from .his_adapter import HisAuthError, HisPlatformAdapter, ResolvedScope
+from .his_adapter import VENDOR_ROUTE, HisAuthError, HisPlatformAdapter, ResolvedScope
 from .knowledge.hybrid_rag import KNOWLEDGE_FILE
 from .tool_schema import ToolArgumentError, validate_arguments
 
@@ -491,6 +491,74 @@ TOOL_SPECS: tuple[McpToolSpec, ...] = (
             },
         },
     ),
+    McpToolSpec(
+        name="get_vendors",
+        title="Medical Vendor Master: List / Search / View Vendors",
+        description="List or search Medical Vendor Master vendors, or get one vendor's details.",
+        module="Pharmacy & Store",
+        kind="read",
+        risk="low",
+        required_routes=(VENDOR_ROUTE,),
+        keywords=("vendor", "vendors", "supplier", "vendor list", "vendor details", "gstin", "drug licence"),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "search": {"type": "string", "maxLength": 100},
+                "vendor_id": {"type": "integer", "minimum": 1},
+                "is_active": {"type": "integer", "enum": [0, 1]},
+            },
+        },
+    ),
+    McpToolSpec(
+        name="create_update_vendor",
+        title="Add / Edit Medical Vendor (Requires Confirmation)",
+        description=("Propose a new vendor (needs contactNo, dlno, gstinNo) or, with vendorId, only the fields to "
+                     "change."),
+        module="Pharmacy & Store",
+        kind="write",
+        risk="medium",
+        required_routes=(VENDOR_ROUTE,),
+        keywords=("add vendor", "new vendor", "edit vendor", "update vendor", "change vendor", "vendor contact",
+                  "vendor gst", "credit days"),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["vendorName"],
+            "properties": {
+                "vendorId": {"type": "integer", "minimum": 0},
+                "vendorName": {"type": "string", "minLength": 2, "maxLength": 256},
+                "contactNo": {"type": "string", "pattern": r"^\d{10}$"},
+                "email": {"type": "string", "maxLength": 100, "pattern": r"^$|^[^@\s]+@[^@\s]+\.[^@\s]+$"},
+                "dlno": {"type": "string", "minLength": 1, "maxLength": 100},
+                "gstinNo": {"type": "string", "pattern": r"^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"},
+                "address": {"type": "string", "maxLength": 200},
+                "pincode": {"type": "integer", "minimum": 100000, "maximum": 999999},
+                "creditDays": {"type": "integer", "minimum": 0, "maximum": 365},
+            },
+        },
+    ),
+    McpToolSpec(
+        name="set_vendor_status",
+        title="Activate / Deactivate Medical Vendor (Requires Confirmation)",
+        description="Propose a vendor Active (1) or Inactive (0). HIS has no vendor delete: delete means Inactive.",
+        module="Pharmacy & Store",
+        kind="write",
+        risk="medium",
+        required_routes=(VENDOR_ROUTE,),
+        keywords=("delete vendor", "remove vendor", "deactivate vendor", "activate vendor", "vendor status",
+                  "inactive vendor"),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["vendorId", "isActive"],
+            "properties": {
+                "vendorId": {"type": "integer", "minimum": 1},
+                "vendorName": {"type": "string", "maxLength": 256},
+                "isActive": {"type": "integer", "enum": [0, 1]},
+            },
+        },
+    ),
 )
 
 
@@ -726,6 +794,13 @@ class EnterpriseMcpRegistry:
                     scope,
                     kind=str(arguments["kind"]),
                     query=str(arguments.get("query") or ""),
+                )
+            elif tool_name == "get_vendors":
+                vendor_id, is_active = arguments.get("vendor_id"), arguments.get("is_active")
+                data = await self.adapter.get_vendors(
+                    scope, search=str(arguments.get("search") or ""),
+                    vendor_id=int(vendor_id) if vendor_id is not None else None,
+                    is_active=int(is_active) if is_active is not None else None,
                 )
             elif tool_name == "calculate_his_values":
                 data = self.adapter.calculate_his_values(
