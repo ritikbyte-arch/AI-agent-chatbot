@@ -25,6 +25,58 @@ SCOPE = {"branchId": 1, "roleId": 5101}
 PROVIDER_URL = "/internal/workspace/admin/ai-provider"
 
 
+def test_vendor_evaluation_requires_admin_and_rejects_custom_content(monkeypatch):
+    from his_ai import native_workspace
+    calls = []
+
+    async def run(manager, provider):
+        calls.append(provider)
+        return {"provider": provider, "model": "fixture", "checks": [{"name": "City", "passed": True}]}
+
+    monkeypatch.setattr(native_workspace, "evaluate_vendor", run)
+    with TestClient(app()) as client:
+        url = PROVIDER_URL + "/vendor-evaluation"
+        body = SCOPE | {"provider": "gemini"}
+        assert client.post(url, json=body).status_code == 401
+        assert client.post(url, headers=STAFF, json=body).status_code == 403
+        for change in ({"query": "private"}, {"apiKey": OPENAI_KEY}, {"provider": "unknown"}, {"model": "custom"}):
+            assert client.post(url, headers=ADMIN, json=body | change).status_code == 400
+        assert not calls
+        result = client.post(url, headers=ADMIN, json=body)
+        assert result.status_code == 200 and result.json()["checks"][0]["passed"]
+        assert result.headers["cache-control"] == "no-store"
+        assert client.post(url, headers=ADMIN, json=body).status_code == 429
+        assert calls == ["gemini"]
+
+
+def test_vendor_evaluation_never_falls_back_when_cloud_key_is_missing():
+    from his_ai.vendor_evaluation import evaluate_vendor
+    transport = CloudMock()
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(evaluate_vendor(manager(transport=transport), "anthropic"))
+    assert error.value.code == "API_KEY_REQUIRED"
+    assert not transport.requests
+
+
+def test_vendor_evaluation_keeps_inputs_and_responses_private(monkeypatch):
+    from his_ai import vendor_evaluation
+    transport = CloudMock()
+    providers = manager(transport=transport)
+    providers.save("groq", model="fixture-model", api_key=GROQ_KEY, clear_key=False)
+    before = providers.status()["active"]
+    prompt = json.dumps({"system": "Synthetic only", "user": "Example"})
+    monkeypatch.setattr(vendor_evaluation, "_probe", lambda: [prompt])
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(vendor_evaluation.evaluate_vendor(providers, "groq"))
+    assert error.value.code == "PROVIDER_INVALID_RESPONSE"
+    assert len(transport.requests) == 1
+    sent = json.loads(transport.requests[0].content)
+    assert [m["content"] for m in sent["messages"]] == ["Synthetic only", "Example"]
+    assert sent["max_tokens"] == 1600 and "tools" not in sent
+    assert providers.status()["active"] == before
+    assert GROQ_KEY not in str(error.value)
+
+
 def reply(status: int, payload: dict, content_type: str = "application/json") -> httpx.Response:
     # A real (unread) stream, as from the network, so the model clients' streaming reads are exercised.
     return httpx.Response(status, headers={"Content-Type": content_type}, stream=httpx.ByteStream(json.dumps(payload).encode()))

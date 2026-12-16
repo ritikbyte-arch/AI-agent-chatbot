@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import secrets
+import time
 from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
 from pathlib import Path
 from typing import Annotated, Any, Literal, TypeVar, cast
@@ -46,6 +47,7 @@ from .model import (
 )
 from .model_queue import ModelBusy, ModelQueue
 from .proactive_checks import ProactiveChecks
+from .operation_log import timed, operation, select_provider
 from .providers import (
     DEFAULT_PROBE_INTERVAL,
     DEFAULT_PROBE_TIMEOUT,
@@ -70,6 +72,7 @@ from .translation import (
     terms_from,
 )
 from .translation import from_environment as translation_from_environment
+from .vendor_evaluation import evaluate_vendor
 from .workspace_store import WorkspaceStore, scope_partition_key
 
 PositiveId = Annotated[int, Field(strict=True, gt=0, le=2_147_483_647)]
@@ -168,6 +171,10 @@ ApiKey = Annotated[str, StringConstraints(strict=True, strip_whitespace=True, mi
 ModelName = Annotated[str, StringConstraints(strict=True, strip_whitespace=True, max_length=128)]
 
 
+class VendorEvaluationRequest(WorkspaceScope):
+    provider: Literal["gemini", "groq", "anthropic"]
+
+
 class ProviderTestRequest(WorkspaceScope):
     provider: ProviderId
     apiKey: ApiKey | None = None
@@ -243,6 +250,7 @@ class RequestModel:
         if self.events is not None:
             self.events(event)
 
+    @timed("model.queued_generation")
     async def _bounded(self, call: Coroutine[Any, Any, T]) -> T:
         started = False
         waited = False
@@ -718,10 +726,13 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
                     pass
             return f"{UNAVAILABLE_NOTE}\n\n{english}"
 
+        @timed("workspace.turn")
         async def answer(receive: Receive | None, events: EventSink | None) -> tuple[int, dict[str, Any]]:
             """Run the agent and persist the turn. Returns (HTTP status, payload or error body)."""
             question, translation_failed = await hindi_question() if hindi else (body.query, False)
             active = providers.current()
+            if active:
+                select_provider(active.provider, active.model_name)
             client = active.client if active else None
             external = bool(active and active.external)
             # Real answers on the local model double as health checks: a timeout marks it degraded at once.
@@ -897,6 +908,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
         return JSONResponse({"deleted": deleted}, headers={"Cache-Control": "no-store"})
 
     @app.post("/internal/workspace/approvals/confirm")
+    @timed("approval.confirm")
     async def confirm_approval(body: ApprovalConfirmRequest, request: Request):
         credentials = bearer(request)
         if isinstance(credentials, JSONResponse):
@@ -937,7 +949,8 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
             return error(403, "TOOL_ACCESS_DENIED")
 
         try:
-            exec_res = await adapter.execute_confirmed_write(scope, tool_name, dict(claimed["arguments"]))
+            with operation("tool.write", tool=spec.name) as write:
+                exec_res = await adapter.execute_confirmed_write(scope, tool_name, dict(claimed["arguments"]))
             receipt = {"approvalId": str(body.approvalId), "toolName": tool_name, "result": exec_res}
             store.complete_approval(str(body.approvalId), "executed", receipt)
             store.record_audit(
@@ -949,7 +962,7 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
                 tools=[tool_name],
                 provider="mcp_write",
                 outcome="executed",
-                latency_ms=0,
+                latency_ms=round(write["elapsedMs"]),
             )
             return JSONResponse({"status": "executed", "replayed": False, "receipt": receipt},
                                 headers={"Cache-Control": "no-store"})
@@ -1210,6 +1223,27 @@ def create_app(his_port: int, frontend_port: int, key: str | None, model: str,
             return checked
         check_local_model()
         return JSONResponse(providers.status(), headers={"Cache-Control": "no-store"})
+
+    evaluation_lock = asyncio.Lock()
+    evaluation_next: dict[str, float] = {}
+
+    @app.post("/internal/workspace/admin/ai-provider/vendor-evaluation")
+    async def admin_vendor_evaluation(body: VendorEvaluationRequest, request: Request):
+        checked = await admin_scope(body, request)
+        if isinstance(checked, JSONResponse):
+            return checked
+        credentials, scope = checked
+        if evaluation_lock.locked() or time.monotonic() < evaluation_next.get(body.provider, 0):
+            return error(429, "RATE_LIMITED")
+        async with evaluation_lock:
+            evaluation_next[body.provider] = time.monotonic() + 45
+            try:
+                result = await evaluate_vendor(providers, body.provider)
+            except ProviderError as exc:
+                record_admin_change(credentials, scope, "admin_vendor_probe_failed", [body.provider], False)
+                return error(exc.status, exc.code)
+            record_admin_change(credentials, scope, "admin_vendor_probe", [body.provider], True)
+            return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
     @app.post("/internal/workspace/admin/ai-provider/test")
     async def admin_test_ai_provider(body: ProviderTestRequest, request: Request):

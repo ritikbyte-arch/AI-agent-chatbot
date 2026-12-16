@@ -394,6 +394,21 @@ class ProviderManager:
         self._cached = None
         return ActiveModel(provider, model, client, PROVIDERS[provider].external)
 
+    def evaluation_client(self, provider: str) -> ActiveModel:
+        """Build an isolated candidate. Never mutate the active selection or use fallback."""
+        if provider not in ("gemini", "groq", "anthropic"):
+            raise ProviderError(400, "UNKNOWN_PROVIDER")
+        saved = self.store.load_ai_providers().get(provider)
+        key, _ = self._api_key(provider, saved)
+        if not key:
+            raise ProviderError(409, "API_KEY_REQUIRED")
+        model = self._model_name(provider, saved)
+        if not model or not MODEL_RE.fullmatch(model):
+            raise ProviderError(409, "MODEL_REQUIRED")
+        client = self.build(provider, model, key)
+        client.max_tokens = 1600
+        return ActiveModel(provider, model, client, True)
+
     async def test(self, provider: str, *, api_key: str | None, model: str | None) -> dict[str, Any]:
         """Check the key by listing models, and the model (if given) with a one-word reply."""
         self._info(provider)

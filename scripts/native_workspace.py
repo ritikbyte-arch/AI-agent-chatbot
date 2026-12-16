@@ -145,7 +145,10 @@ def run(his_port: int, frontend_port: int, report: Path, check: bool) -> None:
                 "HIS_AI_DEV_FRONTEND_PORT": str(frontend_port), "HIS_AI_DEV_API_PORT": str(his_port),
                 "HIS_AI_DEV_AGENT_PORT": str(model_port), "HIS_AI_DEV_CACHE_DIR": str(state / "vite-cache"),
                 "HIS_AI_DEV_GEMINI": "1" if key else "0",
-            }, state / "frontend.log") as browser,
+            } | (
+                # .NET HIS.AI gateway (HIS.AI/src/HIS.AI.Gateway): the panel tries it first when this is set
+                {"HIS_AI_DEV_GATEWAY_PORT": os.environ["HIS_AI_DEV_GATEWAY_PORT"]} if os.environ.get("HIS_AI_DEV_GATEWAY_PORT") else {}
+            ), state / "frontend.log") as browser,
         ):
             wait_for_ready(client, web, browser, "native HIS frontend", state / "frontend.log")
             wait_for_ready(client, model_url + "/health/ready", language, "HIS workspace language service")

@@ -13,6 +13,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from . import training
+from .operation_log import operation, timed
 from .domain_tools import DOMAIN_TOOLS, DomainTool, run_domain_tool
 from .his_adapter import VENDOR_ROUTE, HisAuthError, HisPlatformAdapter, ResolvedScope
 from .knowledge.hybrid_rag import KNOWLEDGE_FILE
@@ -712,6 +713,7 @@ class EnterpriseMcpRegistry:
         scored.sort(key=lambda item: item[0], reverse=True)
         return [item[1] for item in scored[:max_tools]]
 
+    @timed("approval.prepare")
     async def prepare_write(self, tool_name: str, arguments: dict[str, Any], scope: ResolvedScope) -> dict[str, Any]:
         """Resolve master-data names in a write proposal to HIS IDs before it is shown for confirmation.
 
@@ -722,6 +724,21 @@ class EnterpriseMcpRegistry:
         return arguments
 
     async def execute_read_or_calc(
+        self, tool_name: str, arguments: dict[str, Any], scope: ResolvedScope,
+    ) -> dict[str, Any]:
+        spec = self._specs.get(tool_name)
+        stage = "computation.calculate" if tool_name == "calculate_his_values" else "tool.read"
+        with operation(stage, tool=spec.name if spec else "unknown") as row:
+            result = await self._read_or_calc(tool_name, arguments, scope)
+            if not result.get("ok"):
+                row["status"] = "error"
+                code = result.get("error")
+                row["error"] = code if code in ("UNKNOWN_TOOL", "TOOL_ACCESS_DENIED", "INVALID_TOOL_ARGUMENTS",
+                                               "APPROVAL_REQUIRED", "HIS_UNAVAILABLE", "HIS_TOOL_UNAVAILABLE",
+                                               "INVALID_ARGUMENTS", "SCREEN_GUIDE_NOT_FOUND") else "TOOL_FAILED"
+            return result
+
+    async def _read_or_calc(
         self,
         tool_name: str,
         arguments: dict[str, Any],
